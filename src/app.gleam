@@ -1,6 +1,7 @@
 //// Animator -- an application for program-generated drawings.
 
 import builtins
+import data
 import drawing
 import editor
 import errors
@@ -8,11 +9,13 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/result
+import gleam/string
 import lustre
 import lustre/attribute as attr
 import lustre/effect.{type Effect}
 import lustre/element.{type Element}
 import lustre/element/html
+import lustre/element/keyed
 import lustre/event
 import parser
 import render
@@ -33,6 +36,9 @@ pub const include_video_in_gallery = False
 
 const default_code =
   "fn draw(shape_slider: Int) -> List(Path) {\n  [Path(Line(Point(0, 0), Point(100, 100)), 0, 10, 2)]\n}\n"
+
+// The select option that asks for a new drawing's name. It is not itself a drawing.
+const new_drawing_option = "New drawing…"
 
 // Paths carry no colour of their own. This stroke reads on the dark canvas.
 const stroke_color = "#e8d8b0"
@@ -66,6 +72,10 @@ pub type Model {
     shape_slider: Int,
     // The animation rate last sent to render.set_speed.
     speed: Float,
+    // Every saved drawing, and which one is open.
+    library: data.Library,
+    // Bumped so the drawing menu is recreated after a cancelled prompt.
+    menu_epoch: Int,
   )
 }
 
@@ -78,17 +88,33 @@ pub type Msg {
   // Slider input values arrive as the strings the range controls emit.
   SetShapeSlider(String)
   SetSpeed(String)
+
+  // The drawing menu. Opened is the library's current source, evaluated once
+  // the editor for it has been mounted.
+  SelectDrawing(String)
+  CreateDrawing(String)
+  Opened(String)
 }
 
 // ── Init ───────────────────────────────────────────────────────────────────────
 
 pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
+  let library = data.load()
+  let source = data.current_source(library)
   #(
-    Model(source: "", code_open: True, error: "", shape_slider: 0, speed: 1.0),
+    Model(
+      source: source,
+      code_open: True,
+      error: "",
+      shape_slider: 0,
+      speed: 1.0,
+      library: library,
+      menu_epoch: 0,
+    ),
     // Effects that happen automatically at the start go here.
     effect.batch([
-      editor.mount(default_code, SetCode),
-      effect.from(fn(dispatch) { dispatch(SetCode(default_code)) }),
+      editor.mount(source, SetCode),
+      effect.from(fn(dispatch) { dispatch(Opened(source)) }),
     ]),
   )
 }
@@ -139,6 +165,68 @@ fn parse_rate(text: String) -> Result(Float, Nil) {
   }
 }
 
+// Replace the canvas with nothing. Opening a drawing that does not parse or
+// evaluate uses this, so the previous drawing does not stay on screen.
+fn clear_drawing(speed: Float) -> Effect(Msg) {
+  effect.from(fn(_) {
+    render.set_drawing([])
+    render.set_speed(speed)
+    render.reset_clock()
+  })
+}
+
+// Save source into the open drawing, show it, and optionally replace the editor
+// text. A failure while editing keeps the last picture; a failure while opening
+// a drawing clears the canvas.
+fn apply_source(
+  model: Model,
+  source: String,
+  clear_on_error: Bool,
+  remount: Bool,
+) -> #(Model, Effect(Msg)) {
+  let library = data.with_source(model.library, source)
+  let model = Model(..model, library: library, source: source)
+  let #(model, draw) = case run_source(model.shape_slider, source) {
+    Ok(paths) -> #(
+      Model(..model, error: ""),
+      show_drawing(paths, model.speed, True),
+    )
+    Error(message) -> {
+      let draw = case clear_on_error {
+        True -> clear_drawing(model.speed)
+        False -> effect.none()
+      }
+      #(Model(..model, error: message), draw)
+    }
+  }
+  let mount = case remount {
+    True -> editor.mount(source, SetCode)
+    False -> effect.none()
+  }
+  #(
+    model,
+    effect.batch([
+      effect.from(fn(_) { data.save(library) }),
+      mount,
+      draw,
+    ]),
+  )
+}
+
+fn open_named(model: Model, name: String) -> #(Model, Effect(Msg)) {
+  case name == model.library.current {
+    True -> #(model, effect.none())
+    False ->
+      case data.focus(model.library, name) {
+        Error(_) -> #(model, effect.none())
+        Ok(library) -> {
+          let source = data.current_source(library)
+          apply_source(Model(..model, library: library), source, True, True)
+        }
+      }
+  }
+}
+
 fn format_tenths(tenths: Int) -> String {
   let sign = case tenths < 0 {
     True -> "-"
@@ -155,16 +243,47 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     ToggleCode -> #(Model(..model, code_open: !model.code_open), effect.none())
 
     // After each keystroke in the editor, evaluate user code and report errors.
-    SetCode(text) ->
-      case run_source(model.shape_slider, text) {
-        // Parsed and evaluated: play the drawing from the start.
-        Ok(paths) -> #(
-          Model(..model, error: "", source: text),
-          show_drawing(paths, model.speed, True),
+    // The text is saved even when it does not run, so a reload can restore it.
+    SetCode(text) -> apply_source(model, text, False, False)
+
+    Opened(source) -> apply_source(model, source, True, False)
+
+    SelectDrawing(value) ->
+      case value == new_drawing_option {
+        True -> #(
+          model,
+          effect.from(fn(dispatch) {
+            dispatch(CreateDrawing(data.prompt_drawing_name()))
+          }),
         )
-        // Broken (parse or evaluation): keep the last drawing and show the error.
-        Error(msg) -> #(Model(..model, error: msg, source: text), effect.none())
+        False -> open_named(model, value)
       }
+
+    // An empty name is the prompt's cancel. Choosing the name of an existing
+    // drawing opens it; any other name appends a new drawing.
+    CreateDrawing(raw) -> {
+      let name = string.trim(raw)
+      case name == "" || name == new_drawing_option {
+        True -> #(
+          Model(..model, menu_epoch: model.menu_epoch + 1),
+          effect.none(),
+        )
+        False -> {
+          let library = data.ensure(model.library, name, default_code)
+          let source = data.current_source(library)
+          case
+            library.current == model.library.current && source == model.source
+          {
+            True -> #(
+              Model(..model, menu_epoch: model.menu_epoch + 1),
+              effect.none(),
+            )
+            False ->
+              apply_source(Model(..model, library: library), source, True, True)
+          }
+        }
+      }
+    }
 
     // The shape slider's value is the shape_slider argument of draw.
     SetShapeSlider(text) ->
@@ -243,6 +362,7 @@ fn view_anim(model: Model) -> Element(Msg) {
 fn view_controls(model: Model) -> Element(Msg) {
   let speed_label = format_tenths(speed_tenths(model.speed))
   html.div([attr.class("controls")], [
+    view_drawing_select(model),
     view_slider(
       "shape",
       "Value passed to draw as shape_slider, from 0 to 100",
@@ -265,6 +385,42 @@ fn view_controls(model: Model) -> Element(Msg) {
       speed_label <> "×",
       SetSpeed,
     ),
+  ])
+}
+
+fn view_drawing_select(model: Model) -> Element(Msg) {
+  html.label([attr.class("control")], [
+    html.span([attr.class("control-head")], [
+      html.span([attr.class("control-name")], [html.text("drawing")]),
+    ]),
+    // Rebuild the menu whenever the open drawing changes. Setting the select's
+    // value before its options exist makes the browser keep the first entry, so
+    // the open drawing is marked with selected on its option instead.
+    keyed.div([attr.class("drawing-menu")], [
+      #(
+        model.library.current <> ":" <> int.to_string(model.menu_epoch),
+        html.select(
+          [
+            attr.class("drawing-select"),
+            attr.attribute("title", "Choose a drawing, or create a new one"),
+            attr.attribute("data-test-id", "drawing-select"),
+            event.on_change(SelectDrawing),
+          ],
+          list.map(model.library.drawings, fn(drawing) {
+            html.option(
+              [
+                attr.value(drawing.name),
+                attr.selected(drawing.name == model.library.current),
+              ],
+              drawing.name,
+            )
+          })
+            |> list.append([
+              html.option([attr.value(new_drawing_option)], new_drawing_option),
+            ]),
+        ),
+      ),
+    ]),
   ])
 }
 
