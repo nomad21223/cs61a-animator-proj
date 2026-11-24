@@ -4,8 +4,8 @@ import builtins
 import drawing
 import editor
 import errors
+import gleam/list
 import gleam/result
-import gleam/string
 import lustre
 import lustre/attribute as attr
 import lustre/effect.{type Effect}
@@ -13,6 +13,7 @@ import lustre/element.{type Element}
 import lustre/element/html
 import lustre/event
 import parser
+import render
 import shape.{type Path}
 
 /// Your app's public address, once you've deployed it in Problem 13, such as
@@ -28,7 +29,11 @@ pub const video_url = ""
 /// Set to True if you would like your video included in the course gallery.
 pub const include_video_in_gallery = False
 
-const default_code = "fn draw(shape_slider: Int) -> List(Path) {\n  [Path(Line(Point(0, 0), Point(100, 100)), 0, 10, 2)]\n}\n"
+const default_code =
+  "fn draw(shape_slider: Int) -> List(Path) {\n  [Path(Line(Point(0, 0), Point(100, 100)), 0, 10, 2)]\n}\n"
+
+// Paths carry no colour of their own. This stroke reads on the dark canvas.
+const stroke_color = "#e8d8b0"
 
 // ── Model ──────────────────────────────────────────────────────────────────────
 
@@ -38,7 +43,8 @@ pub type Model {
     source: String,
     // Whether the code editor is shown.
     code_open: Bool,
-    output: String,
+    // Empty when the current source draws. Otherwise the message shown to the user.
+    error: String,
   )
 }
 
@@ -53,7 +59,7 @@ pub type Msg {
 
 pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
   #(
-    Model(source: "", code_open: True, output: ""),
+    Model(source: "", code_open: True, error: ""),
     // Effects that happen automatically at the start go here.
     effect.batch([
       editor.mount(default_code, SetCode),
@@ -74,6 +80,17 @@ fn run_source(shape_slider: Int, source: String) -> Result(List(Path), String) {
   }
 }
 
+// Send paths to the canvas and play them from the beginning. Playback starts at
+// normal speed and the canvas holds still once the last path has finished.
+fn animate(paths: List(Path)) -> Effect(Msg) {
+  effect.from(fn(_) {
+    list.map(paths, fn(path) { render.render_path(path, stroke_color) })
+    |> render.set_drawing
+    render.set_speed(1.0)
+    render.reset_clock()
+  })
+}
+
 // ── Update ─────────────────────────────────────────────────────────────────────
 
 pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
@@ -83,24 +100,18 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     // After each keystroke in the editor, evaluate user code and report errors.
     SetCode(text) ->
       case run_source(10, text) {
-        // Parsed and evaluated: show the result.
-        Ok(paths) -> #(
-          Model(..model, output: string.inspect(paths), source: text),
-          effect.none(),
-        )
-        // Broken (parse or evaluation): show the error.
-        Error(msg) -> #(
-          Model(..model, output: msg, source: text),
-          effect.none(),
-        )
+        // Parsed and evaluated: play the drawing from the start.
+        Ok(paths) -> #(Model(..model, error: "", source: text), animate(paths))
+        // Broken (parse or evaluation): keep the last drawing and show the error.
+        Error(msg) -> #(Model(..model, error: msg, source: text), effect.none())
       }
   }
 }
 
 // ── View ──────────────────────────────────────────────────────────────────
 //
-// Two side-by-side panes: the code editor on the left and its rendered output on
-// the right. The code column can be hidden to expand the right pane.
+// Two side-by-side panes: the code editor on the left and the animation on the
+// right. The code column can be hidden to expand the right pane.
 
 pub fn view(model: Model) -> Element(Msg) {
   let app_class = case model.code_open {
@@ -120,8 +131,38 @@ pub fn view(model: Model) -> Element(Msg) {
 fn view_anim(model: Model) -> Element(Msg) {
   html.div([attr.class("canvas-area")], [
     view_reveal_code(model),
-    html.pre([attr.class("output")], [html.text(model.output)]),
+    html.canvas([
+      attr.id("animation-canvas"),
+      attr.class("canvas"),
+    ]),
+    view_error(model),
   ])
+}
+
+// The current failure, over the canvas. Nothing is rendered while the code draws.
+fn view_error(model: Model) -> Element(Msg) {
+  case model.error {
+    "" -> element.none()
+    msg ->
+      html.pre(
+        [
+          attr.class("output"),
+          attr.attribute("role", "alert"),
+          attr.styles([
+            #("position", "absolute"),
+            #("top", "0"),
+            #("right", "0"),
+            #("left", "0"),
+            #("z-index", "5"),
+            #("max-height", "40%"),
+            #("background", "rgba(10, 10, 20, 0.94)"),
+            #("border-bottom", "1px solid #8a4a4a"),
+            #("color", "#ffb4b4"),
+          ]),
+        ],
+        [html.text(msg)],
+      )
+  }
 }
 
 // The button that brings the code column back, overlaid on the top-left of the
