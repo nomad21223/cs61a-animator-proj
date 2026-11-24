@@ -119,7 +119,11 @@ pub fn ensure(
 //
 // v1\n, then a length-prefixed current name, a count, and each drawing's
 // length-prefixed name and source. Lengths are grapheme counts, matching
-// string.slice, and the source bytes themselves are not escaped.
+// string.slice, and the source text itself is not escaped. The remainder of
+// each chunk is sliced the same way: string.drop_start measures UTF-8 bytes
+// and then cuts the JavaScript string by UTF-16 units, so a source containing
+// é (or any non-ASCII character) would shift every later drawing and the
+// whole library would be discarded.
 
 fn encode(library: Library) -> String {
   "v1\n"
@@ -148,8 +152,9 @@ fn decode(text: String) -> Result(Library, Nil) {
 }
 
 fn drop_prefix(text: String, prefix: String) -> Result(String, Nil) {
+  let n = string.length(prefix)
   case string.starts_with(text, prefix) {
-    True -> Ok(string.drop_start(text, string.length(prefix)))
+    True -> Ok(after(text, n))
     False -> Error(Nil)
   }
 }
@@ -160,8 +165,14 @@ fn read_chunk(input: String) -> Result(#(String, String), Nil) {
   let text = string.slice(rest, 0, n)
   case n >= 0 && string.length(text) == n {
     False -> Error(Nil)
-    True -> Ok(#(text, string.drop_start(rest, n)))
+    True -> Ok(#(text, after(rest, n)))
   }
+}
+
+// The text that follows the first n graphemes. string.slice, not drop_start,
+// so the cut stays on graphemes for characters that take more than one byte.
+fn after(text: String, n: Int) -> String {
+  string.slice(text, n, string.length(text) - n)
 }
 
 fn read_drawings(
