@@ -4,6 +4,8 @@ import builtins
 import drawing
 import editor
 import errors
+import gleam/float
+import gleam/int
 import gleam/list
 import gleam/result
 import lustre
@@ -35,6 +37,21 @@ const default_code =
 // Paths carry no colour of their own. This stroke reads on the dark canvas.
 const stroke_color = "#e8d8b0"
 
+// shape_slider is an integer in [0, 100], the range the editor reference describes.
+const min_shape = 0
+
+const max_shape = 100
+
+// Speed is a multiple of normal speed. 1.0 is where playback starts, 0 pauses,
+// and a negative rate plays the drawing backward. The step is a tenth.
+const min_speed = -5.0
+
+const max_speed = 5.0
+
+const speed_tenths_min = -50
+
+const speed_tenths_max = 50
+
 // ── Model ──────────────────────────────────────────────────────────────────────
 
 pub type Model {
@@ -45,6 +62,10 @@ pub type Model {
     code_open: Bool,
     // Empty when the current source draws. Otherwise the message shown to the user.
     error: String,
+    // The integer passed to draw as shape_slider.
+    shape_slider: Int,
+    // The animation rate last sent to render.set_speed.
+    speed: Float,
   )
 }
 
@@ -53,13 +74,17 @@ pub type Msg {
 
   // Layout controls
   ToggleCode
+
+  // Slider input values arrive as the strings the range controls emit.
+  SetShapeSlider(String)
+  SetSpeed(String)
 }
 
 // ── Init ───────────────────────────────────────────────────────────────────────
 
 pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
   #(
-    Model(source: "", code_open: True, error: ""),
+    Model(source: "", code_open: True, error: "", shape_slider: 0, speed: 1.0),
     // Effects that happen automatically at the start go here.
     effect.batch([
       editor.mount(default_code, SetCode),
@@ -80,15 +105,47 @@ fn run_source(shape_slider: Int, source: String) -> Result(List(Path), String) {
   }
 }
 
-// Send paths to the canvas and play them from the beginning. Playback starts at
-// normal speed and the canvas holds still once the last path has finished.
-fn animate(paths: List(Path)) -> Effect(Msg) {
+// Send paths to the canvas. A new program plays from the beginning; a shape-slider
+// change keeps the clock, so a finished drawing stays finished. Either way the
+// current speed is applied again, so editing code does not snap playback back
+// to 1.0. The canvas holds still once the last path has finished.
+fn show_drawing(paths: List(Path), speed: Float, restart: Bool) -> Effect(Msg) {
   effect.from(fn(_) {
     list.map(paths, fn(path) { render.render_path(path, stroke_color) })
     |> render.set_drawing
-    render.set_speed(1.0)
-    render.reset_clock()
+    render.set_speed(speed)
+    case restart {
+      True -> render.reset_clock()
+      False -> Nil
+    }
   })
+}
+
+// Nearest tenth inside the speed slider's range, so the thumb, the label, and
+// the rate passed to render.set_speed stay on the same steps.
+fn speed_tenths(rate: Float) -> Int {
+  float.round(rate *. 10.0)
+  |> int.clamp(min: speed_tenths_min, max: speed_tenths_max)
+}
+
+fn parse_rate(text: String) -> Result(Float, Nil) {
+  case float.parse(text) {
+    Ok(rate) -> Ok(rate)
+    Error(_) ->
+      case int.parse(text) {
+        Ok(n) -> Ok(int.to_float(n))
+        Error(_) -> Error(Nil)
+      }
+  }
+}
+
+fn format_tenths(tenths: Int) -> String {
+  let sign = case tenths < 0 {
+    True -> "-"
+    False -> ""
+  }
+  let abs = int.absolute_value(tenths)
+  sign <> int.to_string(abs / 10) <> "." <> int.to_string(abs % 10)
 }
 
 // ── Update ─────────────────────────────────────────────────────────────────────
@@ -99,11 +156,50 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
 
     // After each keystroke in the editor, evaluate user code and report errors.
     SetCode(text) ->
-      case run_source(10, text) {
+      case run_source(model.shape_slider, text) {
         // Parsed and evaluated: play the drawing from the start.
-        Ok(paths) -> #(Model(..model, error: "", source: text), animate(paths))
+        Ok(paths) -> #(
+          Model(..model, error: "", source: text),
+          show_drawing(paths, model.speed, True),
+        )
         // Broken (parse or evaluation): keep the last drawing and show the error.
         Error(msg) -> #(Model(..model, error: msg, source: text), effect.none())
+      }
+
+    // The shape slider's value is the shape_slider argument of draw.
+    SetShapeSlider(text) ->
+      case int.parse(text) {
+        Error(_) -> #(model, effect.none())
+        Ok(raw) -> {
+          let shape_slider = int.clamp(raw, min: min_shape, max: max_shape)
+          case run_source(shape_slider, model.source) {
+            Ok(paths) -> #(
+              Model(..model, error: "", shape_slider: shape_slider),
+              show_drawing(paths, model.speed, False),
+            )
+            Error(message) -> #(
+              Model(..model, error: message, shape_slider: shape_slider),
+              effect.none(),
+            )
+          }
+        }
+      }
+
+    // Positive, zero, and negative rates are all meaningful: render.set_speed
+    // treats them as forward, paused, and backward. A range input reports
+    // whole numbers without a decimal point ("0", "-5"), which float.parse
+    // rejects, so those fall back to int.parse.
+    SetSpeed(text) ->
+      case parse_rate(text) {
+        Error(_) -> #(model, effect.none())
+        Ok(rate) -> {
+          let tenths = speed_tenths(rate)
+          let speed = int.to_float(tenths) /. 10.0
+          #(
+            Model(..model, speed: speed),
+            effect.from(fn(_) { render.set_speed(speed) }),
+          )
+        }
       }
   }
 }
@@ -130,12 +226,76 @@ pub fn view(model: Model) -> Element(Msg) {
 
 fn view_anim(model: Model) -> Element(Msg) {
   html.div([attr.class("canvas-area")], [
-    view_reveal_code(model),
-    html.canvas([
-      attr.id("animation-canvas"),
-      attr.class("canvas"),
+    html.div([attr.class("canvas-stage")], [
+      view_reveal_code(model),
+      html.canvas([
+        attr.id("animation-canvas"),
+        attr.class("canvas"),
+      ]),
+      view_error(model),
     ]),
-    view_error(model),
+    view_controls(model),
+  ])
+}
+
+// The two range controls Gradescope finds by data-test-id. shape_slider is the
+// integer draw receives; speed is the rate passed to render.set_speed.
+fn view_controls(model: Model) -> Element(Msg) {
+  let speed_label = format_tenths(speed_tenths(model.speed))
+  html.div([attr.class("controls")], [
+    view_slider(
+      "shape",
+      "Value passed to draw as shape_slider, from 0 to 100",
+      "shape-slider",
+      int.to_string(min_shape),
+      int.to_string(max_shape),
+      "1",
+      int.to_string(model.shape_slider),
+      int.to_string(model.shape_slider),
+      SetShapeSlider,
+    ),
+    view_slider(
+      "speed",
+      "Animation speed. 1 is normal, 0 pauses, and negative plays backward",
+      "speed-slider",
+      format_tenths(speed_tenths(min_speed)),
+      format_tenths(speed_tenths(max_speed)),
+      "0.1",
+      speed_label,
+      speed_label <> "×",
+      SetSpeed,
+    ),
+  ])
+}
+
+fn view_slider(
+  name: String,
+  title: String,
+  test_id: String,
+  min: String,
+  max: String,
+  step: String,
+  value: String,
+  readout: String,
+  on_input: fn(String) -> Msg,
+) -> Element(Msg) {
+  html.label([attr.class("control")], [
+    html.span([attr.class("control-head")], [
+      html.span([attr.class("control-name")], [html.text(name)]),
+      html.span([attr.class("control-value")], [html.text(readout)]),
+    ]),
+    html.input([
+      attr.class("slider"),
+      attr.type_("range"),
+      attr.min(min),
+      attr.max(max),
+      attr.step(step),
+      attr.value(value),
+      attr.attribute("title", title),
+      attr.attribute("data-test-id", test_id),
+      event.on_input(on_input),
+      event.on_change(on_input),
+    ]),
   ])
 }
 
