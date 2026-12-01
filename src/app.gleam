@@ -723,7 +723,7 @@ fn view_game_bar(model: Model) -> Element(Msg) {
       html.span([attr.class("pip-marks")], [html.text(pip_row(5 - model.hits, 5))]),
     ]),
     html.span([attr.class("game-hint")], [
-      html.text("W or ↑ further, S or ↓ closer, A or ← left, D or → right, Space swings"),
+      html.text("W or ↑ up, S or ↓ down, A or ← left, D or → right, Space swings"),
     ]),
   ])
 }

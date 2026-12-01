@@ -1,6 +1,7 @@
-// Playable Witch Forest fight. Asta is the player. Ladros hunts him and fires
-// beams. The loop draws straight to #game-canvas, same 1000-unit world as the
-// drawing canvas, so a frame is a handful of strokes.
+// Flat 2D fight. W and S move up and down, A and D move left and right.
+// Ladros chases and fires straight shots, then plants and sends a homing volley.
+// The loop draws straight to #game-canvas in the same 1000-unit world as the
+// drawing canvas, with no perspective: both figures stay the same size.
 
 let canvas = null;
 let ctx = null;
@@ -13,18 +14,21 @@ let lastReport = "";
 
 const keys = new Set();
 
-const X_MIN = -190;
-const X_MAX = 190;
-const Z_MIN = 16;
-const Z_MAX = 92;
-const MELEE = 54;
-const SEPARATE = 32;
-const SWING = 0.28;
-const SWING_CD = 0.32;
-const DIM = 0.55;
-const IFRAMES = 1.05;
+const X_MIN = -340;
+const X_MAX = 340;
+const Y_MIN = -130;
+const Y_MAX = 165;
+const SCALE = 1.25;
+const SPEED = 250;
+const MELEE = 62;
+const SEPARATE = 46;
+const SWING = 0.26;
+const SWING_CD = 0.34;
+const DIM = 0.4;
+const IFRAMES = 0.62;
 const HITS_TO_WIN = 5;
 const HEARTS = 3;
+const VOLLEY = 8;
 
 let asta;
 let ladros;
@@ -38,24 +42,28 @@ let attackCd;
 let pattern;
 let patternT;
 let strafe;
-let beam;
+let volleyLeft;
+let volleyCd;
+let shots;
 let sparks;
 let time;
 
 function boot() {
-  asta = { x: -70, z: 42, vx: 0, vz: 0, iframes: 0 };
-  ladros = { x: 130, z: 62, vx: 0, vz: 0, dim: 0 };
+  asta = { x: -170, y: 30, vx: 0, vy: 0, iframes: 0 };
+  ladros = { x: 170, y: -20, vx: 0, vy: 0, dim: 0 };
   hearts = HEARTS;
   hits = 0;
   status = "play";
   swingT = 0;
   swingCd = 0;
   swingLanded = false;
-  attackCd = 1.6;
-  pattern = "close";
-  patternT = 1;
+  attackCd = 0.85;
+  pattern = "hunt";
+  patternT = 2.5;
   strafe = 1;
-  beam = null;
+  volleyLeft = 0;
+  volleyCd = 0;
+  shots = [];
   sparks = [];
   time = 0;
   keys.clear();
@@ -162,41 +170,19 @@ function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
-// Keep a close figure inside the canvas. A small z is large on screen, so the
-// same world x would otherwise walk off the left or right edge.
-function xLimit(z) {
-  const depth = 62 + z;
-  const room = (400 * depth) / 160 - 96;
-  return clamp(room, 72, X_MAX);
+function beginBarrage() {
+  pattern = "barrage";
+  patternT = 3.6;
+  volleyLeft = VOLLEY;
+  volleyCd = 0.2;
+  strafe = Math.random() < 0.5 ? -1 : 1;
 }
 
-function segDist(px, pz, x1, z1, x2, z2) {
-  const dx = x2 - x1;
-  const dz = z2 - z1;
-  const len2 = dx * dx + dz * dz || 1;
-  const t = clamp(((px - x1) * dx + (pz - z1) * dz) / len2, 0, 1);
-  return Math.hypot(px - (x1 + dx * t), pz - (z1 + dz * t));
-}
-
-function beamCrossesPlayer() {
-  if (!beam) return false;
-  const end = beam.phase === "tele" ? beam.range : Math.max(beam.dist, 8);
-  const x2 = beam.x + Math.cos(beam.ang) * end;
-  const z2 = beam.z + Math.sin(beam.ang) * end;
-  return segDist(asta.x, asta.z, beam.x, beam.z, x2, z2) < 24;
-}
-
-function blockBeam(x, z) {
-  sparks.push({ x, z, life: 0.22, kind: "block" });
-  beam = null;
-}
-
-function pickPattern() {
-  const roll = Math.random();
-  if (roll < 0.42) pattern = "close";
-  else if (roll < 0.78) pattern = "strafe";
-  else pattern = "kite";
-  patternT = 0.75 + Math.random() * 1.15;
+function beginHunt() {
+  pattern = "hunt";
+  patternT = 3.2 + Math.random() * 0.8;
+  volleyLeft = 0;
+  attackCd = 0.35;
   strafe = Math.random() < 0.5 ? -1 : 1;
 }
 
@@ -205,10 +191,10 @@ function hurtAsta() {
   hearts -= 1;
   asta.iframes = IFRAMES;
   const dx = asta.x - ladros.x;
-  const dz = asta.z - ladros.z;
-  const d = Math.hypot(dx, dz) || 1;
-  asta.vx += (dx / d) * 90;
-  asta.vz += (dz / d) * 50;
+  const dy = asta.y - ladros.y;
+  const d = Math.hypot(dx, dy) || 1;
+  asta.vx += (dx / d) * 140;
+  asta.vy += (dy / d) * 140;
   if (hearts <= 0) status = "lost";
   emit();
 }
@@ -217,32 +203,133 @@ function hurtLadros() {
   if (ladros.dim > 0 || status !== "play") return;
   hits += 1;
   ladros.dim = DIM;
-  beam = null;
-  attackCd = Math.max(attackCd, 0.45);
   const dx = ladros.x - asta.x;
-  const dz = ladros.z - asta.z;
-  const d = Math.hypot(dx, dz) || 1;
-  ladros.vx = (dx / d) * 170;
-  ladros.vz = (dz / d) * 100;
-  sparks.push({ x: ladros.x, z: ladros.z, life: 0.18, kind: "hit" });
+  const dy = ladros.y - asta.y;
+  const d = Math.hypot(dx, dy) || 1;
+  ladros.vx = (dx / d) * 320;
+  ladros.vy = (dy / d) * 320;
+  sparks.push({ x: ladros.x, y: ladros.y, life: 0.18, kind: "hit" });
   if (hits >= HITS_TO_WIN) status = "won";
   emit();
 }
 
-function launchBeam() {
-  const dx = asta.x - ladros.x;
-  const dz = asta.z - ladros.z;
-  const d = Math.hypot(dx, dz) || 1;
-  beam = {
+function fireStraight() {
+  const dx = asta.x - ladros.x + asta.vx * 0.16;
+  const dy = asta.y - ladros.y + asta.vy * 0.16;
+  shots.push({
     x: ladros.x,
-    z: ladros.z,
-    ang: Math.atan2(dz, dx),
+    y: ladros.y,
+    ang: Math.atan2(dy, dx),
+    speed: 0,
     phase: "tele",
     t: 0,
-    dist: 0,
-    range: d + 36,
-  };
-  attackCd = 2.2 + Math.random() * 1.1;
+    kind: "straight",
+    life: 1.6,
+  });
+  attackCd = 0.72 + Math.random() * 0.28;
+}
+
+function fireHoming() {
+  const ang = Math.atan2(asta.y - ladros.y, asta.x - ladros.x) + (Math.random() - 0.5) * 1.6;
+  const x = ladros.x;
+  const y = ladros.y;
+  shots.push({
+    x,
+    y,
+    ang,
+    speed: 175,
+    phase: "fly",
+    t: 0,
+    kind: "homing",
+    life: 4.5,
+    path: [{ x, y }],
+  });
+  volleyLeft -= 1;
+  volleyCd = 0.32;
+}
+
+function moveLadros(dt) {
+  if (pattern === "barrage") {
+    ladros.vx = damp(ladros.vx, 0, dt, 4);
+    ladros.vy = damp(ladros.vy, 0, dt, 4);
+    if (ladros.dim <= 0 && volleyLeft > 0) {
+      volleyCd -= dt;
+      if (volleyCd <= 0) fireHoming();
+    }
+  } else {
+    const face = Math.atan2(asta.y - ladros.y, asta.x - ladros.x);
+    const dist = Math.hypot(asta.x - ladros.x, asta.y - ladros.y);
+    const radius = 168;
+    const tx = asta.x - Math.cos(face) * radius + Math.cos(face + Math.PI / 2) * strafe * 120;
+    const ty = asta.y - Math.sin(face) * radius + Math.sin(face + Math.PI / 2) * strafe * 120;
+    const dx = tx - ladros.x;
+    const dy = ty - ladros.y;
+    const d = Math.hypot(dx, dy) || 1;
+    ladros.vx = damp(ladros.vx, (dx / d) * 210, dt, 3.4);
+    ladros.vy = damp(ladros.vy, (dy / d) * 210, dt, 3.4);
+    if (ladros.dim <= 0 && attackCd <= 0 && dist > 120 && dist < 460) fireStraight();
+  }
+  ladros.x = clamp(ladros.x + ladros.vx * dt, X_MIN, X_MAX);
+  ladros.y = clamp(ladros.y + ladros.vy * dt, Y_MIN, Y_MAX);
+}
+
+function updateShots(dt) {
+  const keep = [];
+  for (const s of shots) {
+    s.t += dt;
+    s.life -= dt;
+    if (s.life <= 0) continue;
+    if (s.phase === "tele") {
+      if (swingT > 0 && aimHitsPlayer(s)) {
+        sparks.push({ x: asta.x, y: asta.y, life: 0.16, kind: "block" });
+        continue;
+      }
+      if (s.t > 0.22) {
+        s.phase = "fly";
+        s.speed = 480;
+      }
+      keep.push(s);
+      continue;
+    }
+    if (s.kind === "homing") {
+      const want = Math.atan2(asta.y - s.y, asta.x - s.x);
+      let diff = want - s.ang;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      const maxTurn = 1.7 * dt;
+      s.ang += clamp(diff, -maxTurn, maxTurn);
+    }
+    s.x += Math.cos(s.ang) * s.speed * dt;
+    s.y += Math.sin(s.ang) * s.speed * dt;
+    if (s.path) {
+      const last = s.path[s.path.length - 1];
+      if (Math.hypot(s.x - last.x, s.y - last.y) > 4) s.path.push({ x: s.x, y: s.y });
+    }
+    if (s.x < -480 || s.x > 480 || s.y < -480 || s.y > 480) continue;
+    const near = Math.hypot(s.x - asta.x, s.y - asta.y);
+    if (swingT > 0 && near < 40) {
+      sparks.push({ x: s.x, y: s.y, life: 0.14, kind: "block" });
+      continue;
+    }
+    if (near < 18) {
+      hurtAsta();
+      continue;
+    }
+    keep.push(s);
+  }
+  shots = keep;
+}
+
+function aimHitsPlayer(s) {
+  const x2 = s.x + Math.cos(s.ang) * 220;
+  const y2 = s.y + Math.sin(s.ang) * 220;
+  const dx = x2 - s.x;
+  const dy = y2 - s.y;
+  const len2 = dx * dx + dy * dy || 1;
+  const t = clamp(((asta.x - s.x) * dx + (asta.y - s.y) * dy) / len2, 0, 1);
+  const px = s.x + dx * t;
+  const py = s.y + dy * t;
+  return Math.hypot(asta.x - px, asta.y - py) < 22;
 }
 
 function update(dt) {
@@ -254,77 +341,37 @@ function update(dt) {
   ladros.dim = Math.max(0, ladros.dim - dt);
   attackCd = Math.max(0, attackCd - dt);
   patternT -= dt;
-  if (patternT <= 0) pickPattern();
+  if (patternT <= 0) {
+    if (pattern === "hunt") beginBarrage();
+    else beginHunt();
+  }
 
-  const wantX = (keys.has("d") ? 1 : 0) - (keys.has("a") ? 1 : 0);
-  const wantZ = (keys.has("w") ? 1 : 0) - (keys.has("s") ? 1 : 0);
-  asta.vx = damp(asta.vx, wantX * 155, dt, 10);
-  asta.vz = damp(asta.vz, wantZ * 92, dt, 10);
-  asta.z = clamp(asta.z + asta.vz * dt, Z_MIN, Z_MAX);
-  asta.x = clamp(asta.x + asta.vx * dt, -xLimit(asta.z), xLimit(asta.z));
+  let ix = (keys.has("d") ? 1 : 0) - (keys.has("a") ? 1 : 0);
+  let iy = (keys.has("s") ? 1 : 0) - (keys.has("w") ? 1 : 0);
+  const mag = Math.hypot(ix, iy) || 1;
+  asta.vx = damp(asta.vx, (ix / mag) * SPEED, dt, 14);
+  asta.vy = damp(asta.vy, (iy / mag) * SPEED, dt, 14);
+  asta.x = clamp(asta.x + asta.vx * dt, X_MIN, X_MAX);
+  asta.y = clamp(asta.y + asta.vy * dt, Y_MIN, Y_MAX);
 
-  const orbit = Math.atan2(ladros.z - asta.z, ladros.x - asta.x);
-  let radius = 88;
-  let ang = orbit + strafe * 0.8;
-  if (pattern === "close") radius = 64;
-  if (pattern === "kite") radius = 118;
-  if (pattern === "strafe") ang = orbit + strafe * 1.5;
-  const tx = asta.x + Math.cos(ang) * radius;
-  const tz = clamp(asta.z + Math.sin(ang) * 22, Z_MIN, Z_MAX);
-  const dx = tx - ladros.x;
-  const dz = tz - ladros.z;
-  const d = Math.hypot(dx, dz) || 1;
-  const spd = pattern === "close" ? 78 : 64;
-  ladros.vx = damp(ladros.vx, (dx / d) * spd, dt, 2.6);
-  ladros.vz = damp(ladros.vz, (dz / d) * spd * 0.7, dt, 2.6);
-  ladros.x = clamp(ladros.x + ladros.vx * dt, -xLimit(ladros.z), xLimit(ladros.z));
-  ladros.z = clamp(ladros.z + ladros.vz * dt, Z_MIN, Z_MAX);
+  moveLadros(dt);
 
   const gapX = asta.x - ladros.x;
-  const gapZ = asta.z - ladros.z;
-  const gap = Math.hypot(gapX, gapZ);
+  const gapY = asta.y - ladros.y;
+  const gap = Math.hypot(gapX, gapY);
   if (gap < SEPARATE && gap > 0.001) {
-    asta.z = clamp(ladros.z + (gapZ / gap) * SEPARATE, Z_MIN, Z_MAX);
-    asta.x = clamp(ladros.x + (gapX / gap) * SEPARATE, -xLimit(asta.z), xLimit(asta.z));
+    asta.x = clamp(ladros.x + (gapX / gap) * SEPARATE, X_MIN, X_MAX);
+    asta.y = clamp(ladros.y + (gapY / gap) * SEPARATE, Y_MIN, Y_MAX);
   }
 
   if (swingT > 0 && !swingLanded && ladros.dim <= 0) {
-    const reach = Math.hypot(asta.x - ladros.x, asta.z - ladros.z);
-    if (reach < MELEE) {
+    if (Math.hypot(asta.x - ladros.x, asta.y - ladros.y) < MELEE) {
       swingLanded = true;
       hurtLadros();
     }
   }
 
-  if (!beam && ladros.dim <= 0 && attackCd <= 0 && status === "play") {
-    const reach = Math.hypot(asta.x - ladros.x, asta.z - ladros.z);
-    if (reach > 70 && reach < 230) launchBeam();
-  }
-
-  if (beam && status === "play" && swingT > 0 && beamCrossesPlayer()) {
-    blockBeam(asta.x, asta.z);
-  }
-
-  if (beam && status === "play") {
-    beam.t += dt;
-    if (beam.phase === "tele") {
-      if (beam.t > 0.72) {
-        beam.phase = "fly";
-        beam.t = 0;
-      }
-    } else {
-      beam.dist += 150 * dt;
-      const hx = beam.x + Math.cos(beam.ang) * beam.dist;
-      const hz = beam.z + Math.sin(beam.ang) * beam.dist;
-      if (Math.hypot(hx - asta.x, hz - asta.z) < 18) {
-        if (swingT > 0) blockBeam(hx, hz);
-        else hurtAsta();
-        beam = null;
-      } else if (beam.dist > beam.range) {
-        beam = null;
-      }
-    }
-  }
+  updateShots(dt);
 
   sparks = sparks.filter((s) => {
     s.life -= dt;
@@ -365,40 +412,42 @@ function ensureSize() {
   }
 }
 
-function project(x, z, lx, ly) {
-  const depth = 62 + z;
-  const s = 160 / depth;
-  return [(x + lx) * s, (140 + ly) * s, s];
-}
-
-function stroke(x, z, dir, x1, y1, x2, y2, color, width) {
-  const a = project(x, z, dir * x1, y1);
-  const b = project(x, z, dir * x2, y2);
+function stroke(x, y, dir, x1, y1, x2, y2, color, width) {
   ctx.beginPath();
-  ctx.moveTo(a[0], a[1]);
-  ctx.lineTo(b[0], b[1]);
+  ctx.moveTo(x + dir * x1 * SCALE, y + y1 * SCALE);
+  ctx.lineTo(x + dir * x2 * SCALE, y + y2 * SCALE);
   ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(2.2, width * a[2]);
+  ctx.lineWidth = width * 2.15;
   ctx.stroke();
 }
 
-function ink(x, z, dir, x1, y1, x2, y2, edge, fill, width) {
-  stroke(x, z, dir, x1, y1, x2, y2, edge, width + 3.5);
-  stroke(x, z, dir, x1, y1, x2, y2, fill, width);
+function ink(x, y, dir, x1, y1, x2, y2, edge, fill, width) {
+  stroke(x, y, dir, x1, y1, x2, y2, edge, width + 2.4);
+  stroke(x, y, dir, x1, y1, x2, y2, fill, width);
 }
 
-function worldLine(x0, z0, y0, x1, z1, y1, edge, fill, width) {
-  const a = project(x0, z0, 0, y0);
-  const b = project(x1, z1, 0, y1);
-  const s = (a[2] + b[2]) / 2;
+function drawCurve(points, hx, hy, edge, fill, width) {
   ctx.beginPath();
-  ctx.moveTo(a[0], a[1]);
-  ctx.lineTo(b[0], b[1]);
+  ctx.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+  ctx.lineTo(hx, hy);
   ctx.strokeStyle = edge;
-  ctx.lineWidth = Math.max(2.2, (width + 4) * s);
+  ctx.lineWidth = width + 8;
   ctx.stroke();
   ctx.strokeStyle = fill;
-  ctx.lineWidth = Math.max(1.6, width * s);
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
+
+function bolt(x0, y0, x1, y1, edge, fill, width) {
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x1, y1);
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = width + 5;
+  ctx.stroke();
+  ctx.strokeStyle = fill;
+  ctx.lineWidth = width;
   ctx.stroke();
 }
 
@@ -411,22 +460,24 @@ function drawAsta() {
   const len = swingT > 0 ? 108 : 72;
   const sx = 12 + Math.cos(ang) * len;
   const sy = -8 + Math.sin(ang) * len * 0.62;
-  ink(asta.x, asta.z, dir, -8, -78, 10, -78, edge, fill, 3);
-  ink(asta.x, asta.z, dir, 10, -78, 8, -54, edge, fill, 3);
-  ink(asta.x, asta.z, dir, 8, -54, -10, -56, edge, fill, 3);
-  ink(asta.x, asta.z, dir, -10, -56, -8, -78, edge, fill, 3);
-  ink(asta.x, asta.z, dir, 8, -72, 28, -108, edge, fill, 3.5);
-  ink(asta.x, asta.z, dir, 0, -52, 0, 8, edge, fill, 5);
-  ink(asta.x, asta.z, dir, 0, 8, -12, 36, edge, fill, 3.5);
-  ink(asta.x, asta.z, dir, -12, 36, -16, 72, edge, fill, 3.5);
-  ink(asta.x, asta.z, dir, 0, 8, 12, 40, edge, fill, 3.5);
-  ink(asta.x, asta.z, dir, 12, 40, 16, 74, edge, fill, 3.5);
-  ink(asta.x, asta.z, dir, -6, -10, -58, -62, edge, fill, 3);
-  ink(asta.x, asta.z, dir, -58, -62, -70, -8, edge, fill, 2.5);
-  ink(asta.x, asta.z, dir, -70, -8, -8, 8, edge, fill, 2.5);
-  ink(asta.x, asta.z, dir, 4, -18, sx, sy, edge, fill, swingT > 0 ? 6 : 4);
-  if (swingT > 0) stroke(asta.x, asta.z, dir, 16, -20, sx, sy, "#fff1c4", 2.2);
-  stroke(asta.x, asta.z, dir, 2, -66, 12, -66, edge, 2.4);
+  const x = asta.x;
+  const y = asta.y;
+  ink(x, y, dir, -8, -78, 10, -78, edge, fill, 3);
+  ink(x, y, dir, 10, -78, 8, -54, edge, fill, 3);
+  ink(x, y, dir, 8, -54, -10, -56, edge, fill, 3);
+  ink(x, y, dir, -10, -56, -8, -78, edge, fill, 3);
+  ink(x, y, dir, 8, -72, 28, -108, edge, fill, 3.5);
+  ink(x, y, dir, 0, -52, 0, 8, edge, fill, 5);
+  ink(x, y, dir, 0, 8, -12, 36, edge, fill, 3.5);
+  ink(x, y, dir, -12, 36, -16, 72, edge, fill, 3.5);
+  ink(x, y, dir, 0, 8, 12, 40, edge, fill, 3.5);
+  ink(x, y, dir, 12, 40, 16, 74, edge, fill, 3.5);
+  ink(x, y, dir, -6, -10, -58, -62, edge, fill, 3);
+  ink(x, y, dir, -58, -62, -70, -8, edge, fill, 2.5);
+  ink(x, y, dir, -70, -8, -8, 8, edge, fill, 2.5);
+  ink(x, y, dir, 4, -18, sx, sy, edge, fill, swingT > 0 ? 6 : 4);
+  if (swingT > 0) stroke(x, y, dir, 16, -20, sx, sy, "#fff1c4", 2.2);
+  stroke(x, y, dir, 2, -66, 12, -66, edge, 2.4);
 }
 
 function drawLadros() {
@@ -435,53 +486,64 @@ function drawLadros() {
   const fill = dim ? "#16120e" : "#ffe6b0";
   const dir = asta.x >= ladros.x ? 1 : -1;
   const x = ladros.x;
-  const z = ladros.z;
-  ink(x, z, 1, -36, -48, 36, -48, edge, fill, 6);
-  ink(x, z, 1, -36, -48, -28, 18, edge, fill, 6);
-  ink(x, z, 1, 36, -48, 28, 18, edge, fill, 6);
-  ink(x, z, 1, -28, 18, 28, 18, edge, fill, 6);
-  ink(x, z, 1, -12, -86, 12, -86, edge, fill, 3.5);
-  ink(x, z, 1, 12, -86, 10, -52, edge, fill, 3.5);
-  ink(x, z, 1, 10, -52, -12, -54, edge, fill, 3.5);
-  ink(x, z, 1, -12, -54, -12, -86, edge, fill, 3.5);
-  ink(x, z, 1, 0, -52, 0, -48, edge, fill, 3);
-  ink(x, z, dir, 16, -20, 48, -36, edge, fill, 4);
-  ink(x, z, dir, -14, -16, -46, 6, edge, fill, 4);
-  ink(x, z, 1, -16, 18, -22, 70, edge, fill, 5);
-  ink(x, z, 1, 14, 18, 20, 72, edge, fill, 5);
+  const y = ladros.y;
+  ink(x, y, 1, -36, -48, 36, -48, edge, fill, 6);
+  ink(x, y, 1, -36, -48, -28, 18, edge, fill, 6);
+  ink(x, y, 1, 36, -48, 28, 18, edge, fill, 6);
+  ink(x, y, 1, -28, 18, 28, 18, edge, fill, 6);
+  ink(x, y, 1, -12, -86, 12, -86, edge, fill, 3.5);
+  ink(x, y, 1, 12, -86, 10, -52, edge, fill, 3.5);
+  ink(x, y, 1, 10, -52, -12, -54, edge, fill, 3.5);
+  ink(x, y, 1, -12, -54, -12, -86, edge, fill, 3.5);
+  ink(x, y, 1, 0, -52, 0, -48, edge, fill, 3);
+  ink(x, y, dir, 16, -20, 48, -36, edge, fill, 4);
+  ink(x, y, dir, -14, -16, -46, 6, edge, fill, 4);
+  ink(x, y, 1, -16, 18, -22, 70, edge, fill, 5);
+  ink(x, y, 1, 14, 18, 20, 72, edge, fill, 5);
+  if (pattern === "barrage" && status === "play") {
+    const pulse = 0.35 + 0.65 * Math.abs(Math.sin(time * 10));
+    ctx.beginPath();
+    ctx.arc(x, y, 78, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(255,120,40," + pulse + ")";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
 }
 
-function drawBeam() {
-  if (!beam) return;
-  if (beam.phase === "tele") {
-    const pulse = 0.45 + 0.55 * Math.abs(Math.sin(time * 18));
-    const tx = beam.x + Math.cos(beam.ang) * beam.range;
-    const tz = beam.z + Math.sin(beam.ang) * beam.range;
-    worldLine(beam.x, beam.z, -20, tx, tz, -20, "rgba(196,106,16," + pulse + ")", "rgba(255,210,122," + pulse * 0.7 + ")", 3);
-    return;
+function drawShots() {
+  for (const s of shots) {
+    if (s.phase === "tele") {
+      const pulse = 0.4 + 0.6 * Math.abs(Math.sin(time * 22));
+      const x2 = s.x + Math.cos(s.ang) * 200;
+      const y2 = s.y + Math.sin(s.ang) * 200;
+      bolt(s.x, s.y, x2, y2, "rgba(196,106,16," + pulse + ")", "rgba(255,210,122," + pulse * 0.65 + ")", 3);
+      continue;
+    }
+    if (s.kind === "homing" && s.path && s.path.length) {
+      drawCurve(s.path, s.x, s.y, "#ff4a1a", "#ffd0a0", 7);
+    } else {
+      const tail = 36;
+      bolt(s.x - Math.cos(s.ang) * tail, s.y - Math.sin(s.ang) * tail, s.x, s.y, "#c46a10", "#ffd27a", 7);
+    }
   }
-  const hx = beam.x + Math.cos(beam.ang) * beam.dist;
-  const hz = beam.z + Math.sin(beam.ang) * beam.dist;
-  const tail = Math.max(0, beam.dist - 36);
-  const tx = beam.x + Math.cos(beam.ang) * tail;
-  const tz = beam.z + Math.sin(beam.ang) * tail;
-  worldLine(tx, tz, -16, hx, hz, -16, "#c46a10", "#ffd27a", 8);
 }
 
 function drawSparks() {
   for (const s of sparks) {
     const edge = s.kind === "block" ? "#ff1a1a" : "#fff1c4";
     const fill = s.kind === "block" ? "#14080c" : "#ffd27a";
-    worldLine(s.x - 16, s.z, -28, s.x + 18, s.z, -10, edge, fill, 4);
-    worldLine(s.x, s.z, -46, s.x + 8, s.z, 4, edge, fill, 3);
+    bolt(s.x - 18, s.y - 10, s.x + 16, s.y + 8, edge, fill, 4);
+    bolt(s.x, s.y - 22, s.x + 6, s.y + 16, edge, fill, 3);
   }
 }
 
-function drawGround() {
-  const rails = [18, 40, 64, 90];
-  for (const z of rails) {
-    worldLine(-240, z, 70, 240, z, 70, "#4a3524", "#6b4a2e", 2.4);
-  }
+function drawArena() {
+  bolt(-400, -280, 400, -280, "#3a2a1c", "#6b4a2e", 2);
+  bolt(-400, 280, 400, 280, "#3a2a1c", "#6b4a2e", 2);
+  bolt(-400, -280, -400, 280, "#3a2a1c", "#6b4a2e", 2);
+  bolt(400, -280, 400, 280, "#3a2a1c", "#6b4a2e", 2);
+  bolt(-400, -80, 400, -80, "#2a2018", "#4a3524", 1.4);
+  bolt(-400, 80, 400, 80, "#2a2018", "#4a3524", 1.4);
 }
 
 function draw() {
@@ -495,16 +557,18 @@ function draw() {
   ctx.setTransform(w / 1000, 0, 0, h / 1000, w / 2, h / 2);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  drawGround();
-  const farLadros = ladros.z >= asta.z;
-  if (farLadros) drawLadros();
-  drawAsta();
-  if (!farLadros) drawLadros();
-  drawBeam();
+  drawArena();
+  if (ladros.y < asta.y) {
+    drawLadros();
+    drawAsta();
+  } else {
+    drawAsta();
+    drawLadros();
+  }
+  drawShots();
   drawSparks();
 }
 
-// Used by the node check. Not part of the page.
 export function bootForTest() {
   reportTo = null;
   boot();
@@ -518,27 +582,35 @@ export function tickForTest(dt, opts = {}) {
   }
   if (opts.ax != null) {
     asta.x = opts.ax;
-    asta.z = opts.az;
+    asta.y = opts.ay;
     ladros.x = opts.lx;
-    ladros.z = opts.lz;
+    ladros.y = opts.ly;
     asta.vx = 0;
-    asta.vz = 0;
+    asta.vy = 0;
     ladros.vx = 0;
-    ladros.vz = 0;
+    ladros.vy = 0;
+  }
+  if (opts.pattern) {
+    pattern = opts.pattern;
+    patternT = opts.pattern === "barrage" ? 3 : 4;
+    volleyLeft = opts.pattern === "barrage" ? VOLLEY : 0;
+    volleyCd = 0;
+    attackCd = 0;
   }
   if (opts.clearDim) ladros.dim = 0;
   if (opts.clearIframes) asta.iframes = 0;
   if (opts.swing) startSwing();
-  if (opts.beam) {
-    beam = {
-      x: asta.x - 30,
-      z: asta.z,
+  if (opts.shot) {
+    shots.push({
+      x: asta.x - 16,
+      y: asta.y,
       ang: 0,
+      speed: 480,
       phase: "fly",
       t: 0,
-      dist: 30,
-      range: 80,
-    };
+      kind: "straight",
+      life: 2,
+    });
   }
   update(dt);
   return {
@@ -547,10 +619,19 @@ export function tickForTest(dt, opts = {}) {
     status,
     dim: ladros.dim,
     ax: asta.x,
-    az: asta.z,
+    ay: asta.y,
     lx: ladros.x,
-    lz: ladros.z,
+    ly: ladros.y,
+    lvx: ladros.vx,
+    lvy: ladros.vy,
     swing: swingT,
-    beam: beam ? beam.phase : "",
+    pattern,
+    shots: shots.length,
+    homing: shots.filter((s) => s.kind === "homing").length,
+    straight: shots.filter((s) => s.kind === "straight").length,
+    curve: shots.reduce((n, s) => {
+      if (!s.path || !s.path.length) return n;
+      return Math.max(n, Math.hypot(s.x - s.path[0].x, s.y - s.path[0].y));
+    }, 0),
   };
 }
