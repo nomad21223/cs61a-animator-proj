@@ -16,6 +16,7 @@ import lustre/effect.{type Effect}
 import lustre/element.{type Element}
 import lustre/element/html
 import lustre/element/keyed
+import lustre/element/svg
 import lustre/event
 import parser
 import render
@@ -397,67 +398,99 @@ fn view_anim(model: Model) -> Element(Msg) {
 fn view_controls(model: Model) -> Element(Msg) {
   let speed_label = format_tenths(speed_tenths(model.speed))
   html.div([attr.class("controls")], [
-    view_drawing_select(model),
-    view_slider(
-      "shape",
-      "Value passed to draw as shape_slider, from 0 to 100",
-      "shape-slider",
-      int.to_string(min_shape),
-      int.to_string(max_shape),
-      "1",
-      int.to_string(model.shape_slider),
-      int.to_string(model.shape_slider),
-      SetShapeSlider,
-    ),
-    view_slider(
-      "speed",
-      "Animation speed. 1 is normal, 0 pauses, and negative plays backward",
-      "speed-slider",
-      format_tenths(speed_tenths(min_speed)),
-      format_tenths(speed_tenths(max_speed)),
-      "0.1",
-      speed_label,
-      speed_label <> "×",
-      SetSpeed,
-    ),
-    view_transport(model),
+    html.div([attr.class("player-row")], [
+      view_transport(model),
+      view_drawing_select(model),
+    ]),
+    html.div([attr.class("sliders-row")], [
+      view_slider(
+        "Shape",
+        "Value passed to draw as shape_slider, from 0 to 100",
+        "shape-slider",
+        int.to_string(min_shape),
+        int.to_string(max_shape),
+        "1",
+        int.to_string(model.shape_slider),
+        int.to_string(model.shape_slider),
+        SetShapeSlider,
+      ),
+      view_slider(
+        "Speed",
+        "Animation speed. 1 is normal, 0 pauses, and negative plays backward",
+        "speed-slider",
+        format_tenths(speed_tenths(min_speed)),
+        format_tenths(speed_tenths(max_speed)),
+        "0.1",
+        speed_label,
+        speed_label <> "×",
+        SetSpeed,
+      ),
+    ]),
   ])
 }
 
 fn view_transport(model: Model) -> Element(Msg) {
-  let play = case model.paused {
-    True -> "Play"
-    False -> "Pause"
+  let #(label, glyph) = case model.paused {
+    True -> #("Play", play_icon())
+    False -> #("Pause", pause_icon())
   }
   html.div([attr.class("transport")], [
     html.button(
       [
-        attr.class("transport-btn"),
+        attr.class("transport-btn play-btn"),
         attr.type_("button"),
         attr.attribute("data-test-id", "play-toggle"),
-        attr.attribute("title", "Pause or play the drawing"),
+        attr.attribute("aria-label", label),
+        attr.attribute("title", label),
         event.on_click(TogglePlay),
       ],
-      [html.text(play)],
+      [glyph],
     ),
     html.button(
       [
-        attr.class("transport-btn"),
+        attr.class("transport-btn reset-btn"),
         attr.type_("button"),
         attr.attribute("data-test-id", "reset-clock"),
+        attr.attribute("aria-label", "Reset"),
         attr.attribute("title", "Jump back to the start of the drawing"),
         event.on_click(ResetClock),
       ],
-      [html.text("Reset")],
+      [reset_icon(), html.span([attr.class("btn-label")], [html.text("Reset")])],
     ),
   ])
 }
 
+fn icon(name: String, d: String) -> Element(Msg) {
+  svg.svg(
+    [
+      attr.class("icon " <> name),
+      attr.attribute("viewBox", "0 0 24 24"),
+      attr.attribute("aria-hidden", "true"),
+    ],
+    [
+      svg.path([
+        attr.attribute("d", d),
+        attr.attribute("fill", "currentColor"),
+      ]),
+    ],
+  )
+}
+
+fn play_icon() -> Element(Msg) {
+  icon("play-glyph", "M8 5v14l11-7z")
+}
+
+fn pause_icon() -> Element(Msg) {
+  icon("pause-glyph", "M6 5h4v14H6zM14 5h4v14h-4z")
+}
+
+fn reset_icon() -> Element(Msg) {
+  icon("reset-glyph", "M12 5V2L7 7l5 5V8a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z")
+}
+
 fn view_drawing_select(model: Model) -> Element(Msg) {
-  html.label([attr.class("control")], [
-    html.span([attr.class("control-head")], [
-      html.span([attr.class("control-name")], [html.text("drawing")]),
-    ]),
+  html.label([attr.class("control drawing-control")], [
+    html.span([attr.class("control-name")], [html.text("Drawing")]),
     // Rebuild the menu whenever the open drawing changes. Setting the select's
     // value before its options exist makes the browser keep the first entry, so
     // the open drawing is marked with selected on its option instead.
@@ -559,7 +592,7 @@ fn view_reveal_code(model: Model) -> Element(Msg) {
           attr.attribute("title", "Show code"),
           event.on_click(ToggleCode),
         ],
-        [html.text("⟩")],
+        [html.text("Show code")],
       )
   }
 }
