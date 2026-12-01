@@ -64,23 +64,43 @@ pub fn load() -> Library {
 }
 
 // A saved witch_forest from an older example is replaced by the current one.
-// Other drawings are left as they were saved. The current example is the one
-// that ends on the held cut, `fn poster`.
+// A saved santa_sleigh that does not yet fly away is replaced the same way.
+// Other drawings are left as they were saved. The current witch-forest example
+// is the one that ends on the held cut, `fn poster`. santa_sleigh is added when
+// a library saved before that example does not contain it.
 fn refresh_examples(library: Library) -> Library {
-  Library(
-    ..library,
-    drawings: list.map(library.drawings, fn(drawing) {
-      let current = string.contains(drawing.source, "fn poster(")
-      case drawing.name == "witch_forest" && !current {
-        True ->
-          case list.key_find(examples.all, "witch_forest") {
-            Ok(source) -> Drawing(drawing.name, source)
-            Error(_) -> drawing
-          }
-        False -> drawing
+  let drawings =
+    list.map(library.drawings, fn(drawing) {
+      case drawing.name {
+        "witch_forest" -> refresh_source(drawing, "fn poster(")
+        "santa_sleigh" -> refresh_source(drawing, "fn away(")
+        _ -> drawing
       }
-    }),
-  )
+    })
+    |> ensure_example("santa_sleigh")
+  Library(..library, drawings: drawings)
+}
+
+fn refresh_source(drawing: Drawing, marker: String) -> Drawing {
+  case string.contains(drawing.source, marker) {
+    True -> drawing
+    False ->
+      case list.key_find(examples.all, drawing.name) {
+        Ok(source) -> Drawing(drawing.name, source)
+        Error(_) -> drawing
+      }
+  }
+}
+
+fn ensure_example(drawings: List(Drawing), name: String) -> List(Drawing) {
+  case list.find(drawings, fn(drawing) { drawing.name == name }) {
+    Ok(_) -> drawings
+    Error(_) ->
+      case list.key_find(examples.all, name) {
+        Ok(source) -> list.append(drawings, [Drawing(name, source)])
+        Error(_) -> drawings
+      }
+  }
 }
 
 /// Replace the saved library. Sources are written verbatim.
