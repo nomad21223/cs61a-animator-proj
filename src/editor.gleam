@@ -81,6 +81,10 @@ fn functions() -> List(RefEntry) {
     ),
     RefEntry("Line(start: Point, end: Point)", "a straight-line shape"),
     RefEntry(
+      "ColorLine(start: Point, end: Point, color: String)",
+      "a straight line stroked in color, such as \"#e10600\"",
+    ),
+    RefEntry(
       "Path(shape, start: Int, end: Int, thickness: Int)",
       "draws a shape between times `start` and `end`, in 1/10 s (end <= start draws it instantly)",
     ),

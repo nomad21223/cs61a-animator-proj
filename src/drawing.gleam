@@ -4,12 +4,12 @@
 //// The user's integers become the Float fields the geometry needs.
 
 import errors.{type EvalError, BadDrawing, PathLimit}
-import evaluator.{type GlobalFrame, type Value, VData, VInt, VList}
+import evaluator.{type GlobalFrame, type Value, VData, VInt, VList, VString}
 import gleam/int
 import gleam/list
 import gleam/result
 import limits
-import shape.{type Path, type Point, type Shape, Line, Path, Point}
+import shape.{type Path, type Point, type Shape, ColorLine, Line, Path, Point}
 
 /// Call the program's draw function on shape_slider, returning its list of
 /// paths or the evaluation error, so the app can show failures.
@@ -52,6 +52,11 @@ fn to_shape(v: Value) -> Result(Shape, EvalError) {
       use a <- result.try(to_point(start))
       use b <- result.try(to_point(end))
       Ok(Line(a, b))
+    }
+    VData("ColorLine", [start, end, VString(color)]) -> {
+      use a <- result.try(to_point(start))
+      use b <- result.try(to_point(end))
+      Ok(ColorLine(a, b, color))
     }
     _ -> Error(BadDrawing("a Path's shape must be a recognized shape"))
   }
