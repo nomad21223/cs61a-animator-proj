@@ -2,10 +2,12 @@
 ////
 //// The canvas is flat. cam projects a world point (x, y, z) onto it: a larger
 //// z is farther away, so that figure is smaller and sits higher on the ground
-//// plane. Five poses fill each three-second move, and the whole fight runs
-//// past thirty seconds. Asta stays on the left and Ladros on the right.
+//// plane. The first five seconds are ground only, under the title card. Five
+//// poses fill each three-second move. In the sky Asta and Ladros swap sides and
+//// swap back, and the fight keeps running past thirty seconds after the card.
 
-pub const source = "fn draw(shape_slider: Int) -> List(Path) {
+pub const source =
+  "fn draw(shape_slider: Int) -> List(Path) {
   let horn = 18 + shape_slider * 36 / 100
   let wing = 24 + shape_slider * 70 / 100
   let w = 6 + shape_slider / 8
@@ -13,6 +15,7 @@ pub const source = "fn draw(shape_slider: Int) -> List(Path) {
     floor(),
     rise(horn, wing, w),
     chase(horn, wing, w),
+    sky(horn, wing, w),
     clash(horn, wing, w),
     dragon(horn, wing, w),
     finish(horn, wing, w),
@@ -36,49 +39,49 @@ fn rail(z: Int) -> List(Path) {
 
 fn rise(horn: Int, wing: Int, w: Int) -> List(Path) {
   list.flatten([
-    beat(-120, 136, 12, 1, 0, 210, 114, 78, -1, 2, 0, 0, 0, 0, 16),
-    beat(-120, 130, 12, 1, 0, 210, 96, 82, -1, 2, 0, horn / 2, wing / 3, 16, 32),
-    bolt(180, 40, 80, -160, 70, 24, 8, w),
-    glide(-120, 130, 12, -80, 20, 16, 1, 1, 210, 96, 82, 220, -40, 90, -1, 1, 0, horn, wing, 32),
-    bolt(190, -10, 70, -140, 10, 22, 40, w),
+    beat(-120, 136, 12, 1, 0, 210, 114, 78, -1, 2, 0, 0, 0, 50, 66),
+    beat(-120, 130, 12, 1, 0, 210, 96, 82, -1, 2, 0, horn / 2, wing / 3, 66, 82),
+    bolt(180, 40, 80, -160, 70, 24, 58, w),
+    glide(-120, 130, 12, -80, 20, 16, 1, 1, 210, 96, 82, 196, -40, 90, -1, 1, 0, horn, wing, 82),
+    bolt(190, -10, 70, -140, 10, 22, 90, w),
   ])
 }
 
 fn chase(horn: Int, wing: Int, w: Int) -> List(Path) {
   list.flatten([
-    glide(-80, -170, 52, -90, 24, 10, 1, 6, 190, 70, 34, 180, 96, 28, -1, 2, 0, horn, wing, 62),
-    bolt(150, 110, 30, -20, -80, 40, 70, w),
-    glide(-90, 24, 10, -100, 128, 14, 1, 4, 180, 40, 28, 150, 140, 34, -1, 5, 0, horn, wing, 92),
-    glide(-100, 128, 14, -92, 124, 14, 1, 2, 150, -30, 36, 230, -90, 64, -1, 1, 0, horn, wing, 122),
-    glide(-92, 124, 14, -96, 100, 16, 1, 1, 230, -90, 64, 170, -10, 32, -1, 1, 0, horn, wing, 152),
+    glide(-80, -170, 52, -90, 24, 10, 1, 6, 190, 70, 34, 180, 96, 28, -1, 2, 0, horn, wing, 112),
+    bolt(150, 110, 30, -20, -80, 40, 120, w),
+    glide(-90, 24, 10, -100, 128, 14, 1, 4, 180, 40, 28, 150, 140, 34, -1, 5, 0, horn, wing, 142),
+    glide(-100, 128, 14, -92, 124, 14, 1, 2, 150, -30, 36, 230, -90, 64, 1, 1, 0, horn, wing, 172),
+    glide(-92, 124, 14, -96, 100, 16, 1, 1, 230, -90, 64, 170, -10, 32, -1, 1, 0, horn, wing, 202),
   ])
 }
 
 fn clash(horn: Int, wing: Int, w: Int) -> List(Path) {
   list.flatten([
-    glide(-96, 90, 16, -155, 16, 22, 1, 5, 156, -16, 30, 110, 48, 22, -1, 2, 0, horn, wing, 182),
-    bolt(90, 30, 22, -160, 40, 20, 190, w),
-    glide(-155, 16, 22, -130, -48, 12, 1, 1, 120, 20, 24, 200, -70, 42, -1, 2, 0, horn, wing, 212),
+    glide(-96, 90, 16, -155, 16, 22, 1, 5, 156, -16, 30, 110, 48, 22, -1, 2, 0, horn, wing, 382),
+    bolt(90, 30, 22, -160, 40, 20, 390, w),
+    glide(-155, 16, 22, -130, -48, 12, 1, 1, 120, 20, 24, 200, -70, 42, -1, 2, 0, horn, wing, 412),
   ])
 }
 
 fn dragon(horn: Int, wing: Int, w: Int) -> List(Path) {
   list.flatten([
-    heavy(190, -40, 40, -360, 20, 70, 242, w),
-    heavy(190, -10, 40, -360, 70, 70, 246, w),
-    maw(246),
-    glide(-130, -48, 12, -150, -8, 18, 1, 1, 200, -70, 42, 230, -24, 56, -1, 2, 0, horn, wing, 242),
-    glide(-150, -8, 18, -58, -16, 8, 1, 6, 230, -24, 56, 220, 4, 48, -1, 2, 0, horn, wing, 272),
+    heavy(190, -40, 40, -360, 20, 70, 442, w),
+    heavy(190, -10, 40, -360, 70, 70, 446, w),
+    maw(446),
+    glide(-130, -48, 12, -150, -8, 18, 1, 1, 200, -70, 42, 230, -24, 56, -1, 2, 0, horn, wing, 442),
+    glide(-150, -8, 18, -58, -16, 8, 1, 6, 230, -24, 56, 220, 4, 48, -1, 2, 0, horn, wing, 472),
   ])
 }
 
 fn finish(horn: Int, wing: Int, w: Int) -> List(Path) {
   list.flatten([
-    glide(-58, -16, 8, -36, 16, 6, 1, 2, 210, 8, 44, 176, 36, 34, -1, 5, 0, horn, wing, 302),
-    dark(-20, 0, 10, 160, 20, 32, 308, w + 8),
-    burst(170, 30, 34, 318),
-    glide(-36, 16, 6, -115, 136, 14, 1, 0, 176, 36, 34, 190, 114, 44, -1, 0, 1, horn, wing, 332),
-    beat(-115, 136, 14, 1, 0, 190, 114, 44, -1, 0, 1, horn, wing, 362, 420),
+    glide(-58, -16, 8, -36, 16, 6, 1, 2, 210, 8, 44, 176, 36, 34, -1, 5, 0, horn, wing, 502),
+    dark(-20, 0, 10, 160, 20, 32, 508, w + 8),
+    burst(170, 30, 34, 518),
+    glide(-36, 16, 6, -115, 136, 14, 1, 0, 176, 36, 34, 190, 114, 44, -1, 0, 1, horn, wing, 532),
+    beat(-115, 136, 14, 1, 0, 190, 114, 44, -1, 0, 1, horn, wing, 562, 620),
   ])
 }
 
@@ -199,6 +202,173 @@ fn trail(
   }
 }
 
+fn sky(horn: Int, wing: Int, w: Int) -> List(Path) {
+  list.flatten([
+    duel(-96, 100, 16, -100, -80, 38, 1, 6, 170, -10, 32, 178, -70, 46, -1, 2, 0, horn, wing, w, 232),
+    glide(-100, -80, 38, 8, -40, 30, 1, 1, 178, -70, 46, 198, -36, 40, 1, 1, 0, horn, wing, 262),
+    pass_by(horn, wing),
+    glide(168, -70, 34, 146, -74, 33, -1, 4, -78, -48, 40, -52, -52, 38, 1, 5, 0, horn, wing, 322),
+    swap_back(horn, wing),
+  ])
+}
+
+fn pass_by(horn: Int, wing: Int) -> List(Path) {
+  list.flatten([
+    posed(8, -40, 30, 1, 1, 198, -36, 40, 1, 1, horn, wing, 292),
+    posed(20, -62, 40, 1, 1, 206, -16, 48, 1, 1, horn, wing, 298),
+    posed(150, -160, 80, -1, 4, -60, -20, 150, 1, 5, horn, wing, 304),
+    posed(176, -72, 36, -1, 4, -90, -42, 42, 1, 5, horn, wing, 310),
+    posed(168, -70, 34, -1, 4, -78, -48, 40, 1, 5, horn, wing, 316),
+  ])
+}
+
+fn swap_back(horn: Int, wing: Int) -> List(Path) {
+  list.flatten([
+    posed(146, -74, 33, -1, 4, -52, -52, 38, 1, 5, horn, wing, 352),
+    posed(-50, -145, 75, 1, 4, 170, -20, 140, -1, 5, horn, wing, 358),
+    posed(-36, -36, 26, 1, 4, 162, -26, 36, -1, 5, horn, wing, 364),
+    posed(-70, -4, 20, 1, 5, 158, -18, 32, -1, 2, horn, wing, 370),
+    posed(-96, 90, 16, 1, 5, 156, -16, 30, -1, 2, horn, wing, 376),
+  ])
+}
+
+fn posed(
+  ax: Int,
+  ay: Int,
+  az: Int,
+  ad: Int,
+  ap: Int,
+  lx: Int,
+  ly: Int,
+  lz: Int,
+  ld: Int,
+  lp: Int,
+  horn: Int,
+  wing: Int,
+  t0: Int,
+) -> List(Path) {
+  beat(ax, ay, az, ad, ap, lx, ly, lz, ld, lp, 0, horn, wing, t0, t0 + 6)
+}
+
+fn duel(
+  ax0: Int,
+  ay0: Int,
+  az0: Int,
+  ax1: Int,
+  ay1: Int,
+  az1: Int,
+  ad: Int,
+  ap: Int,
+  lx0: Int,
+  ly0: Int,
+  lz0: Int,
+  lx1: Int,
+  ly1: Int,
+  lz1: Int,
+  ld: Int,
+  lp: Int,
+  tone: Int,
+  horn: Int,
+  wing: Int,
+  w: Int,
+  t: Int,
+) -> List(Path) {
+  duel_at(ax0, ay0, az0, ax1, ay1, az1, ad, ap, lx0, ly0, lz0, lx1, ly1, lz1, ld, lp, tone, horn, wing, w, t, 0)
+}
+
+fn duel_at(
+  ax0: Int,
+  ay0: Int,
+  az0: Int,
+  ax1: Int,
+  ay1: Int,
+  az1: Int,
+  ad: Int,
+  ap: Int,
+  lx0: Int,
+  ly0: Int,
+  lz0: Int,
+  lx1: Int,
+  ly1: Int,
+  lz1: Int,
+  ld: Int,
+  lp: Int,
+  tone: Int,
+  horn: Int,
+  wing: Int,
+  w: Int,
+  t: Int,
+  i: Int,
+) -> List(Path) {
+  case i >= 5 {
+    True -> []
+    False -> {
+      let ax = ax0 + { ax1 - ax0 } * i / 4
+      let ay = ay0 + { ay1 - ay0 } * i / 4
+      let az = az0 + { az1 - az0 } * i / 4
+      let lx = lx0 + { lx1 - lx0 } * i / 4
+      let ly = ly0 + { ly1 - ly0 } * i / 4
+      let lz = lz0 + { lz1 - lz0 } * i / 4
+      let t0 = t + i * 6
+      let hx = lx + ld * 108
+      let tx = ax + ad * 120
+      list.append(
+        list.flatten([
+          beat(ax, ay, az, ad, ap, lx, ly, lz, ld, lp, tone, horn, wing, t0, t0 + 6),
+          trail(ax0, ay0, az0, ax1, ay1, az1, i, t0),
+          sever(hx, ly - 8, lz, tx, ay - 16, az, i, t0, t0 + 6, w + 10),
+        ]),
+        duel_at(ax0, ay0, az0, ax1, ay1, az1, ad, ap, lx0, ly0, lz0, lx1, ly1, lz1, ld, lp, tone, horn, wing, w, t, i + 1),
+      )
+    }
+  }
+}
+
+fn sever(
+  hx: Int,
+  hy: Int,
+  hz: Int,
+  tx: Int,
+  ty: Int,
+  tz: Int,
+  k: Int,
+  t0: Int,
+  t1: Int,
+  w: Int,
+) -> List(Path) {
+  let s = 4 - k
+  let mx = hx + { tx - hx } * s / 4
+  let my = hy + { ty - hy } * s / 4
+  let mz = hz + { tz - hz } * s / 4
+  list.flatten([
+    case s > 0 {
+      True -> ray(hx, hy, hz, mx, my, mz, \"#c46a10\", \"#ffd27a\", t0, t1, w)
+      False -> []
+    },
+    case k > 0 {
+      True -> ray(mx, my, mz, tx, ty, tz, \"#ff1a1a\", \"#14080c\", t0, t1, w)
+      False -> []
+    },
+  ])
+}
+
+fn ray(
+  x0: Int,
+  y0: Int,
+  z0: Int,
+  x1: Int,
+  y1: Int,
+  z1: Int,
+  edge: String,
+  fill: String,
+  t0: Int,
+  t1: Int,
+  w: Int,
+) -> List(Path) {
+  let ww = thick({ z0 + z1 } / 2, w)
+  ink(cam(x0, y0, z0, 0, 0), cam(x1, y1, z1, 0, 0), edge, fill, t0, t1, ww + 8, ww)
+}
+
 fn cam(x: Int, y: Int, z: Int, dx: Int, dy: Int) -> Point {
   let depth = 62 + z
   Point({ x + dx } * 160 / depth, { y + dy } * 160 / depth)
@@ -228,7 +398,6 @@ fn asta(
     red(x, y, z, dir * 10, -78, dir * 8, -52, t0, t1, 4),
     red(x, y, z, dir * 8, -52, 0 - dir * 10, -54, t0, t1, 4),
     red(x, y, z, 0 - dir * 10, -54, 0 - dir * 10, -78, t0, t1, 4),
-    red(x, y, z, 0 - dir * 12, -66, dir * 12, -66, t0, t1, 3),
     red(x, y, z, 0, -76, 0 - dir * 20, -66, t0, t1, 4),
     red(x, y, z, 0 - dir * 6, -72, 0 - dir * 26, -58, t0, t1, 3),
     horn_of(x, y, z, dir, horn, t0, t1),
@@ -271,11 +440,19 @@ fn eye_of(x: Int, y: Int, z: Int, dir: Int, horn: Int, t0: Int, t1: Int) -> List
 fn wing_of(x: Int, y: Int, z: Int, dir: Int, wing: Int, t0: Int, t1: Int) -> List(Path) {
   case wing > 0 {
     True -> {
-      let span = 62 + wing / 3
+      let span = 40 + wing / 2
+      let rise = 16 + wing / 5
+      let mid = span * 3 / 5
+      let bow = 0 - rise - 18
+      let tipy = 0 - rise
+      let foot = span - 10
+      let belly = span / 3
       list.flatten([
-        red(x, y, z, 0 - dir * 8, -18, 0 - dir * span, -46, t0, t1, 4),
-        red(x, y, z, 0 - dir * span, -46, 0 - dir * { span - 16 }, 28, t0, t1, 3),
-        red(x, y, z, 0 - dir * { span - 16 }, 28, 0 - dir * 8, -18, t0, t1, 3),
+        red(x, y, z, 0 - dir * 8, -8, 0 - dir * mid, bow, t0, t1, 8),
+        red(x, y, z, 0 - dir * mid, bow, 0 - dir * span, tipy, t0, t1, 8),
+        red(x, y, z, 0 - dir * span, tipy, 0 - dir * foot, rise / 3, t0, t1, 7),
+        red(x, y, z, 0 - dir * foot, rise / 3, 0 - dir * belly, rise + 6, t0, t1, 7),
+        red(x, y, z, 0 - dir * belly, rise + 6, 0 - dir * 10, 10, t0, t1, 7),
       ])
     }
     False -> []

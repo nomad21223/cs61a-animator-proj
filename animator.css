@@ -304,3 +304,67 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
   height: min(100cqw, 100cqh);
 }
 
+/* Witch Forest title card. Cinzel is an openly licensed sharp serif, linked
+   from index.html, used in place of any proprietary title lettering. */
+.witch-title-card {
+  position: fixed;
+  z-index: 5;
+  display: none;
+  box-sizing: border-box;
+  pointer-events: none;
+  overflow: hidden;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3.2%;
+  padding: 8%;
+  text-align: center;
+  color: #f4e7c8;
+  background:
+    radial-gradient(ellipse at center, rgba(36, 28, 18, 0.55) 0%, rgba(5, 5, 5, 0.2) 42%, #050505 72%),
+    #050505;
+}
+.witch-title-card.is-visible { display: flex; }
+.witch-title-card::before {
+  content: "";
+  position: absolute;
+  inset: 6%;
+  border: 1px solid rgba(212, 179, 106, 0.9);
+  box-shadow: 0 0 0 5px #050505, 0 0 0 6px rgba(212, 179, 106, 0.45);
+  pointer-events: none;
+}
+.witch-clover {
+  width: 16%;
+  height: auto;
+  position: relative;
+  z-index: 1;
+  filter: drop-shadow(0 2px 0 #1a1208);
+}
+.witch-title-main {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font-family: "Cinzel Decorative", Cinzel, Palatino, "Palatino Linotype", "Times New Roman", serif;
+  font-weight: 900;
+  font-size: clamp(28px, 7.4cqw, 76px);
+  line-height: 1.05;
+  letter-spacing: 0.06em;
+  background: linear-gradient(180deg, #fff8e8 0%, #f3d78c 32%, #a67c32 58%, #fff1c9 78%, #7a5a28 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 0 #1a1208);
+}
+.witch-title-sub {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font-family: Cinzel, Palatino, "Palatino Linotype", "Times New Roman", serif;
+  font-weight: 600;
+  font-size: clamp(13px, 2.7cqw, 28px);
+  letter-spacing: 0.14em;
+  color: #e6d3a4;
+  text-shadow: 0 1px 0 #1a1208;
+}
+.witch-title-card { container-type: size; }
+

@@ -73,6 +73,7 @@ export function setSpeed(r) {
 // Jump the animation back to the start (empty canvas).
 export function resetClock() {
   clock = 0;
+  syncTitleCard();
 }
 
 function frame(ts) {
@@ -121,7 +122,10 @@ function findCanvas() {
 }
 
 function render() {
-  if (!findCanvas()) return;
+  if (!findCanvas()) {
+    syncTitleCard();
+    return;
+  }
   ensureSize();
   const w = canvas.width;
   const h = canvas.height;
@@ -148,6 +152,7 @@ function render() {
       drawUpToU(p, penU(p), p.thickness);
     }
   }
+  syncTitleCard();
 }
 
 // How much of a path is revealed now: its parameter u ∈ [0, 1], advancing
@@ -188,5 +193,32 @@ function drawUpToU(p, u, width) {
   ctx.lineWidth = width;
   ctx.strokeStyle = p.color;
   ctx.stroke();
+}
+
+// The Witch Forest title card is an HTML overlay, not a path. It stays up for
+// the first five seconds (clock < 50) and only while the open drawing is
+// witch_forest, which app.gleam marks on the canvas stage.
+function syncTitleCard() {
+  if (typeof document === "undefined") return;
+  const card = document.getElementById("witch-title-card");
+  if (!card) return;
+  const stage = document.querySelector(".canvas-stage");
+  const open = !!(stage && stage.dataset.witchForest === "1");
+  const show = open && clock < 50 && canvas;
+  let placed = false;
+  if (show) {
+    const rect = canvas.getBoundingClientRect();
+    placed = rect.width > 0 && rect.height > 0;
+    if (placed) {
+      card.style.left = rect.left + "px";
+      card.style.top = rect.top + "px";
+      card.style.width = rect.width + "px";
+      card.style.height = rect.height + "px";
+      const fade = clock <= 42 ? 1 : Math.max(0, (50 - clock) / 8);
+      card.style.opacity = String(fade);
+    }
+  }
+  card.classList.toggle("is-visible", show && placed);
+  card.setAttribute("aria-hidden", show && placed ? "false" : "true");
 }
 
