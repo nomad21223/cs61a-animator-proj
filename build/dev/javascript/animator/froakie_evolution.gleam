@@ -1,9 +1,10 @@
 //// Froakie, Frogadier, then Greninja, traced from the reference sprites.
 ////
 //// Horizontal colour runs follow each sprite's pose, silhouette, face, and
-//// colours. Froakie and Frogadier clear when the next stage begins. Greninja
-//// stays, with a Christmas hat on the crest. The shape slider lengthens that
-//// cone and grows its pompon.
+//// colours. Froakie and Frogadier clear when the next stage begins. Froakie
+//// wears a Christmas hat on one eye, Frogadier wears one on his head, and
+//// Greninja keeps his above his head between the cream ears. The shape slider
+//// lengthens Greninja's cone and grows its pompon.
 
 pub const source =
   "fn draw(shape_slider: Int) -> List(Path) {
@@ -12,11 +13,13 @@ pub const source =
   let pom = 16 + shape_slider / 6
   list.flatten([
     stage_froakie(),
+    froakie_hat(),
     flash(66, 90),
     stage_frogadier(),
+    frogadier_hat(),
     flash(156, 184),
     stage_greninja(),
-    hat(lift, pom),
+    greninja_hat(lift, pom),
   ])
 }
 
@@ -4877,74 +4880,156 @@ fn stage_greninja_7() -> List(Path) {
   ]
 }
 
-fn brim() -> List(Path) {
+fn froakie_hat() -> List(Path) {
+  // Christmas hat on the left eye only. Clears with Froakie.
+  santa(0 - 84, 0 - 150, 24, 11, 0 - 90, 0 - 214, 10, 30, 78, 0 - 6)
+}
+
+fn frogadier_hat() -> List(Path) {
+  // On the head, beside the crest and clear of the eye. Clears with Frogadier.
+  santa(0 - 24, 0 - 168, 24, 11, 6, 0 - 236, 11, 126, 168, 0 - 6)
+}
+
+fn greninja_hat(lift: Int, pom: Int) -> List(Path) {
+  // Above the head, in the gap between the ear tips. The tip rises with lift.
+  santa(0 - 16, 0 - 198, 40, 14, 0 - 8, 0 - 292 - lift, pom, 222, 236, 6)
+}
+
+// Brim center (cx, cy), brim radii, cone tip, and pompon radius.
+// A negative thick shows the hat only from t through until.
+fn santa(
+  cx: Int,
+  cy: Int,
+  rx: Int,
+  ry: Int,
+  tip_x: Int,
+  tip_y: Int,
+  pom: Int,
+  t: Int,
+  until: Int,
+  thick: Int,
+) -> List(Path) {
+  let base_l = cx - rx * 2 / 3
+  let base_r = cx + rx * 2 / 3
   list.flatten([
-    brim_0(),
+    cone_to(tip_x, tip_y, cy, base_l, base_r, t, until, thick),
+    ellipse(cx, cy, rx + 4, ry + 3, \"#e6dfd4\", t + 2, until, thick),
+    ellipse(cx, cy, rx, ry, \"#f7f4ee\", t + 2, until, thick),
+    ellipse(tip_x, tip_y - pom / 5, pom, pom, \"#f7f4ee\", t + 4, until, thick),
+    ellipse(
+      tip_x - pom / 4,
+      tip_y - pom / 3,
+      pom / 3 + 2,
+      pom / 3 + 2,
+      \"#ffffff\",
+      t + 4,
+      until,
+      thick,
+    ),
   ])
 }
 
-fn brim_0() -> List(Path) {
-  [
-    Path(ColorLine(Point(0 - 23, 0 - 178), Point(59, 0 - 178), \"#f7f4ee\"), 214, 228, 6),
-    Path(ColorLine(Point(0 - 37, 0 - 174), Point(73, 0 - 174), \"#f7f4ee\"), 214, 228, 6),
-    Path(ColorLine(Point(0 - 46, 0 - 170), Point(82, 0 - 170), \"#f7f4ee\"), 214, 228, 6),
-    Path(ColorLine(Point(0 - 52, 0 - 166), Point(88, 0 - 166), \"#f7f4ee\"), 214, 228, 6),
-    Path(ColorLine(Point(0 - 55, 0 - 162), Point(91, 0 - 162), \"#f7f4ee\"), 214, 228, 6),
-    Path(ColorLine(Point(0 - 56, 0 - 158), Point(92, 0 - 158), \"#f7f4ee\"), 214, 228, 6),
-    Path(ColorLine(Point(0 - 55, 0 - 154), Point(91, 0 - 154), \"#f7f4ee\"), 214, 228, 6),
-    Path(ColorLine(Point(0 - 52, 0 - 150), Point(88, 0 - 150), \"#e6dfd4\"), 214, 228, 6),
-    Path(ColorLine(Point(0 - 46, 0 - 146), Point(82, 0 - 146), \"#e6dfd4\"), 214, 228, 6),
-    Path(ColorLine(Point(0 - 37, 0 - 142), Point(73, 0 - 142), \"#e6dfd4\"), 214, 228, 6),
-    Path(ColorLine(Point(0 - 23, 0 - 138), Point(59, 0 - 138), \"#e6dfd4\"), 214, 228, 6),
-    Path(ColorLine(Point(0 - 28, 0 - 168), Point(0 - 14, 0 - 168), \"#ffffff\"), 216, 230, 5),
-    Path(ColorLine(Point(0, 0 - 172), Point(14, 0 - 172), \"#ffffff\"), 216, 230, 5),
-    Path(ColorLine(Point(28, 0 - 168), Point(42, 0 - 168), \"#ffffff\"), 216, 230, 5),
-    Path(ColorLine(Point(52, 0 - 162), Point(66, 0 - 162), \"#ffffff\"), 216, 230, 5),
-  ]
+fn ellipse(
+  cx: Int,
+  cy: Int,
+  rx: Int,
+  ry: Int,
+  color: String,
+  t: Int,
+  until: Int,
+  thick: Int,
+) -> List(Path) {
+  ellipse_rows(cx, cy, rx, ry, cy - ry, color, t, until, thick)
 }
 
-fn hat(lift: Int, pom: Int) -> List(Path) {
-  let tip_x = 70 + lift / 2
-  let tip_y = 0 - 268 - lift
-  list.flatten([
-    brim(),
-    cone(tip_x, tip_y, 222),
-    pompom(tip_x, tip_y, pom, 230),
-  ])
-}
-
-fn cone(tip_x: Int, tip_y: Int, t: Int) -> List(Path) {
-  cone_rows(tip_y, tip_x, tip_y, t)
-}
-
-// Red cone from the brim up over the cream crest. The tip rises with lift.
-fn cone_rows(y: Int, tip_x: Int, tip_y: Int, t: Int) -> List(Path) {
-  let base_y = 0 - 172
-  let base_left = 0 - 8
-  let base_right = 86
-  case y > base_y {
+fn ellipse_rows(
+  cx: Int,
+  cy: Int,
+  rx: Int,
+  ry: Int,
+  y: Int,
+  color: String,
+  t: Int,
+  until: Int,
+  thick: Int,
+) -> List(Path) {
+  case y > cy + ry {
     True -> []
     False -> {
-      let span = base_y - tip_y
-      let dy = y - tip_y
-      let left = tip_x + { base_left - tip_x } * dy / span
-      let right = tip_x + { base_right - tip_x } * dy / span
+      let dy = y - cy
+      let inner = ry * ry - dy * dy
+      let half = rx * isqrt(inner) / ry
       [
-        Path(ColorLine(Point(left, y), Point(right, y), \"#d42030\"), t, t + 12, 6),
-        Path(ColorLine(Point(left, y), Point(left + 14, y), \"#ff7d88\"), t, t + 12, 4),
-        ..cone_rows(y + 4, tip_x, tip_y, t)
+        Path(
+          ColorLine(Point(cx - half, y), Point(cx + half, y), color),
+          t,
+          until,
+          thick,
+        ),
+        ..ellipse_rows(cx, cy, rx, ry, y + 4, color, t, until, thick)
       ]
     }
   }
 }
 
-fn pompom(tip_x: Int, tip_y: Int, r: Int, t: Int) -> List(Path) {
-  let cx = tip_x + r / 6
-  let cy = tip_y - r / 2
-  list.flatten([
-    grow(ring(cx, cy, r * 3 / 5), \"#f7f4ee\", t, 0, 8, r + r / 5),
-    grow(ring(cx - r / 5, cy - r / 5, r / 5), \"#ffffff\", t + 4, 0, 6, r / 3 + 2),
-  ])
+fn cone_to(
+  tip_x: Int,
+  tip_y: Int,
+  base_y: Int,
+  left: Int,
+  right: Int,
+  t: Int,
+  until: Int,
+  thick: Int,
+) -> List(Path) {
+  cone_rows(tip_y, tip_x, tip_y, base_y, left, right, t, until, thick)
+}
+
+fn cone_rows(
+  y: Int,
+  tip_x: Int,
+  tip_y: Int,
+  base_y: Int,
+  left: Int,
+  right: Int,
+  t: Int,
+  until: Int,
+  thick: Int,
+) -> List(Path) {
+  case y > base_y {
+    True -> []
+    False -> {
+      let span = base_y - tip_y
+      let dy = y - tip_y
+      let x0 = tip_x + { left - tip_x } * dy / span
+      let x1 = tip_x + { right - tip_x } * dy / span
+      let hi = x0 + 10
+      let hi2 = case hi < x1 {
+        True -> hi
+        False -> x1
+      }
+      [
+        Path(ColorLine(Point(x0, y), Point(x1, y), \"#d42030\"), t, until, thick),
+        Path(ColorLine(Point(x0, y), Point(hi2, y), \"#ff7d88\"), t, until, thick),
+        ..cone_rows(y + 4, tip_x, tip_y, base_y, left, right, t, until, thick)
+      ]
+    }
+  }
+}
+
+fn isqrt(n: Int) -> Int {
+  case n > 0 {
+    True -> isqrt_step(n, n)
+    False -> 0
+  }
+}
+
+fn isqrt_step(n: Int, x: Int) -> Int {
+  let next = { x + n / x } / 2
+  case next < x {
+    True -> isqrt_step(n, next)
+    False -> x
+  }
 }
 
 fn flash(t0: Int, t1: Int) -> List(Path) {
@@ -4962,44 +5047,6 @@ fn flash(t0: Int, t1: Int) -> List(Path) {
 
 fn ray(x0: Int, y0: Int, x1: Int, y1: Int, t0: Int, t1: Int) -> List(Path) {
   [Path(ColorLine(Point(x0, y0), Point(x1, y1), \"#fff4c2\"), t0, t1, 0 - 5)]
-}
-
-fn ring(cx: Int, cy: Int, r: Int) -> List(Point) {
-  let a = r * 866 / 1000
-  let b = r * 500 / 1000
-  [
-    Point(cx + r, cy),
-    Point(cx + a, cy + b),
-    Point(cx + b, cy + a),
-    Point(cx, cy + r),
-    Point(cx - b, cy + a),
-    Point(cx - a, cy + b),
-    Point(cx - r, cy),
-    Point(cx - a, cy - b),
-    Point(cx - b, cy - a),
-    Point(cx, cy - r),
-    Point(cx + b, cy - a),
-    Point(cx + a, cy - b),
-    Point(cx + r, cy),
-  ]
-}
-
-fn grow(
-  pts: List(Point),
-  color: String,
-  t: Int,
-  step: Int,
-  dur: Int,
-  w: Int,
-) -> List(Path) {
-  case pts {
-    [p, q, ..rest] ->
-      list.append(
-        [Path(ColorLine(p, q, color), t, t + dur, w)],
-        grow([q, ..rest], color, t + step, step, dur, w),
-      )
-    _ -> []
-  }
 }
 
 "
