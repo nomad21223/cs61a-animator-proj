@@ -207,6 +207,21 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
   font: 13px monospace;
 }
 .drawing-select:focus { outline: 1px solid #8a8aca; }
+.transport {
+  display: flex;
+  gap: 8px;
+}
+.transport-btn {
+  flex: 1;
+  background: #1a1a3e;
+  color: #e8d8b0;
+  border: 1px solid #4a4a8a;
+  border-radius: 4px;
+  padding: 7px 8px;
+  font: 13px monospace;
+  cursor: pointer;
+}
+.transport-btn:hover { background: #2a2a4a; }
 
 /* The interpreter's List(Path) (or its error), shown as text before the
    animation pane is built. */

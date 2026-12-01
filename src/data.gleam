@@ -57,10 +57,32 @@ pub fn load() -> Library {
     Error(_) -> starter()
     Ok(text) ->
       case decode(text) {
-        Ok(library) -> library
+        Ok(library) -> refresh_examples(library)
         Error(_) -> starter()
       }
   }
+}
+
+// A saved witch_forest from an older example is replaced by the current one.
+// Other drawings are left as they were saved. The current example is the one
+// whose camera uses `70 + z`.
+fn refresh_examples(library: Library) -> Library {
+  Library(
+    ..library,
+    drawings: list.map(library.drawings, fn(drawing) {
+      let current =
+        string.contains(drawing.source, "70 + z")
+        && !string.contains(drawing.source, "fn mark")
+      case drawing.name == "witch_forest" && !current {
+        True ->
+          case list.key_find(examples.all, "witch_forest") {
+            Ok(source) -> Drawing(drawing.name, source)
+            Error(_) -> drawing
+          }
+        False -> drawing
+      }
+    }),
+  )
 }
 
 /// Replace the saved library. Sources are written verbatim.
