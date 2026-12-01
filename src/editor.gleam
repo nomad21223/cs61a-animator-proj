@@ -38,7 +38,7 @@ pub fn view_panel(on_collapse: msg) -> Element(msg) {
           attr.attribute("title", "Hide code"),
           event.on_click(on_collapse),
         ],
-        [html.text("⟨")],
+        [html.text("Hide")],
       ),
     ]),
     // The editor fills this wrapper.

@@ -16,6 +16,7 @@ import lustre/effect.{type Effect}
 import lustre/element.{type Element}
 import lustre/element/html
 import lustre/element/keyed
+import lustre/element/svg
 import lustre/event
 import parser
 import render
@@ -70,8 +71,10 @@ pub type Model {
     error: String,
     // The integer passed to draw as shape_slider.
     shape_slider: Int,
-    // The animation rate last sent to render.set_speed.
+    // The animation rate last chosen on the speed slider.
     speed: Float,
+    // Pause holds the clock. Play resumes at speed, or at 1.0 if that is 0.
+    paused: Bool,
     // Every saved drawing, and which one is open.
     library: data.Library,
     // Bumped so the drawing menu is recreated after a cancelled prompt.
@@ -88,6 +91,8 @@ pub type Msg {
   // Slider input values arrive as the strings the range controls emit.
   SetShapeSlider(String)
   SetSpeed(String)
+  TogglePlay
+  ResetClock
 
   // The drawing menu. Opened is the library's current source, evaluated once
   // the editor for it has been mounted.
@@ -108,6 +113,7 @@ pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
       error: "",
       shape_slider: 0,
       speed: 1.0,
+      paused: False,
       library: library,
       menu_epoch: 0,
     ),
@@ -131,10 +137,16 @@ fn run_source(shape_slider: Int, source: String) -> Result(List(Path), String) {
   }
 }
 
+// The rate the canvas should use. Pause forces 0 without moving the slider.
+fn rate_of(model: Model) -> Float {
+  case model.paused {
+    True -> 0.0
+    False -> model.speed
+  }
+}
+
 // Send paths to the canvas. A new program plays from the beginning; a shape-slider
-// change keeps the clock, so a finished drawing stays finished. Either way the
-// current speed is applied again, so editing code does not snap playback back
-// to 1.0. The canvas holds still once the last path has finished.
+// change keeps the clock, so a finished drawing stays finished.
 fn show_drawing(paths: List(Path), speed: Float, restart: Bool) -> Effect(Msg) {
   effect.from(fn(_) {
     list.map(paths, fn(path) { render.render_path(path, stroke_color) })
@@ -189,11 +201,11 @@ fn apply_source(
   let #(model, draw) = case run_source(model.shape_slider, source) {
     Ok(paths) -> #(
       Model(..model, error: ""),
-      show_drawing(paths, model.speed, True),
+      show_drawing(paths, rate_of(model), True),
     )
     Error(message) -> {
       let draw = case clear_on_error {
-        True -> clear_drawing(model.speed)
+        True -> clear_drawing(rate_of(model))
         False -> effect.none()
       }
       #(Model(..model, error: message), draw)
@@ -294,7 +306,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
           case run_source(shape_slider, model.source) {
             Ok(paths) -> #(
               Model(..model, error: "", shape_slider: shape_slider),
-              show_drawing(paths, model.speed, False),
+              show_drawing(paths, rate_of(model), False),
             )
             Error(message) -> #(
               Model(..model, error: message, shape_slider: shape_slider),
@@ -314,12 +326,36 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
         Ok(rate) -> {
           let tenths = speed_tenths(rate)
           let speed = int.to_float(tenths) /. 10.0
+          let send = case model.paused {
+            True -> 0.0
+            False -> speed
+          }
           #(
             Model(..model, speed: speed),
-            effect.from(fn(_) { render.set_speed(speed) }),
+            effect.from(fn(_) { render.set_speed(send) }),
           )
         }
       }
+
+    TogglePlay ->
+      case model.paused {
+        True -> {
+          let speed = case model.speed == 0.0 {
+            True -> 1.0
+            False -> model.speed
+          }
+          #(
+            Model(..model, paused: False, speed: speed),
+            effect.from(fn(_) { render.set_speed(speed) }),
+          )
+        }
+        False -> #(
+          Model(..model, paused: True),
+          effect.from(fn(_) { render.set_speed(0.0) }),
+        )
+      }
+
+    ResetClock -> #(model, effect.from(fn(_) { render.reset_clock() }))
   }
 }
 
@@ -362,37 +398,99 @@ fn view_anim(model: Model) -> Element(Msg) {
 fn view_controls(model: Model) -> Element(Msg) {
   let speed_label = format_tenths(speed_tenths(model.speed))
   html.div([attr.class("controls")], [
-    view_drawing_select(model),
-    view_slider(
-      "shape",
-      "Value passed to draw as shape_slider, from 0 to 100",
-      "shape-slider",
-      int.to_string(min_shape),
-      int.to_string(max_shape),
-      "1",
-      int.to_string(model.shape_slider),
-      int.to_string(model.shape_slider),
-      SetShapeSlider,
+    html.div([attr.class("player-row")], [
+      view_transport(model),
+      view_drawing_select(model),
+    ]),
+    html.div([attr.class("sliders-row")], [
+      view_slider(
+        "Shape",
+        "Value passed to draw as shape_slider, from 0 to 100",
+        "shape-slider",
+        int.to_string(min_shape),
+        int.to_string(max_shape),
+        "1",
+        int.to_string(model.shape_slider),
+        int.to_string(model.shape_slider),
+        SetShapeSlider,
+      ),
+      view_slider(
+        "Speed",
+        "Animation speed. 1 is normal, 0 pauses, and negative plays backward",
+        "speed-slider",
+        format_tenths(speed_tenths(min_speed)),
+        format_tenths(speed_tenths(max_speed)),
+        "0.1",
+        speed_label,
+        speed_label <> "×",
+        SetSpeed,
+      ),
+    ]),
+  ])
+}
+
+fn view_transport(model: Model) -> Element(Msg) {
+  let #(label, glyph) = case model.paused {
+    True -> #("Play", play_icon())
+    False -> #("Pause", pause_icon())
+  }
+  html.div([attr.class("transport")], [
+    html.button(
+      [
+        attr.class("transport-btn play-btn"),
+        attr.type_("button"),
+        attr.attribute("data-test-id", "play-toggle"),
+        attr.attribute("aria-label", label),
+        attr.attribute("title", label),
+        event.on_click(TogglePlay),
+      ],
+      [glyph],
     ),
-    view_slider(
-      "speed",
-      "Animation speed. 1 is normal, 0 pauses, and negative plays backward",
-      "speed-slider",
-      format_tenths(speed_tenths(min_speed)),
-      format_tenths(speed_tenths(max_speed)),
-      "0.1",
-      speed_label,
-      speed_label <> "×",
-      SetSpeed,
+    html.button(
+      [
+        attr.class("transport-btn reset-btn"),
+        attr.type_("button"),
+        attr.attribute("data-test-id", "reset-clock"),
+        attr.attribute("aria-label", "Reset"),
+        attr.attribute("title", "Jump back to the start of the drawing"),
+        event.on_click(ResetClock),
+      ],
+      [reset_icon(), html.span([attr.class("btn-label")], [html.text("Reset")])],
     ),
   ])
 }
 
+fn icon(name: String, d: String) -> Element(Msg) {
+  svg.svg(
+    [
+      attr.class("icon " <> name),
+      attr.attribute("viewBox", "0 0 24 24"),
+      attr.attribute("aria-hidden", "true"),
+    ],
+    [
+      svg.path([
+        attr.attribute("d", d),
+        attr.attribute("fill", "currentColor"),
+      ]),
+    ],
+  )
+}
+
+fn play_icon() -> Element(Msg) {
+  icon("play-glyph", "M8 5v14l11-7z")
+}
+
+fn pause_icon() -> Element(Msg) {
+  icon("pause-glyph", "M6 5h4v14H6zM14 5h4v14h-4z")
+}
+
+fn reset_icon() -> Element(Msg) {
+  icon("reset-glyph", "M12 5V2L7 7l5 5V8a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z")
+}
+
 fn view_drawing_select(model: Model) -> Element(Msg) {
-  html.label([attr.class("control")], [
-    html.span([attr.class("control-head")], [
-      html.span([attr.class("control-name")], [html.text("drawing")]),
-    ]),
+  html.label([attr.class("control drawing-control")], [
+    html.span([attr.class("control-name")], [html.text("Drawing")]),
     // Rebuild the menu whenever the open drawing changes. Setting the select's
     // value before its options exist makes the browser keep the first entry, so
     // the open drawing is marked with selected on its option instead.
@@ -494,7 +592,7 @@ fn view_reveal_code(model: Model) -> Element(Msg) {
           attr.attribute("title", "Show code"),
           event.on_click(ToggleCode),
         ],
-        [html.text("⟩")],
+        [html.text("Show code")],
       )
   }
 }
