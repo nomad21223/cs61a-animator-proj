@@ -1,4 +1,5 @@
 //# sourceMappingURL=examples.mjs.map
+import * as $froakie_evolution from "./froakie_evolution.mjs";
 import { List$Empty$const as $List$Empty$const, prepend as listPrepend } from "./gleam.mjs";
 import * as $santa_sleigh from "./santa_sleigh.mjs";
 import * as $snowflake from "./snowflake.mjs";
@@ -30,7 +31,10 @@ export const all = /* @__PURE__ */ listPrepend(
             ["snowflake", $snowflake.source],
             listPrepend(
               ["santa_sleigh", $santa_sleigh.source],
-              $List$Empty$const,
+              listPrepend(
+                ["froakie_evolution", $froakie_evolution.source],
+                $List$Empty$const,
+              ),
             ),
           ),
         ),

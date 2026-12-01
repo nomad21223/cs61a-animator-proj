@@ -1,6 +1,7 @@
 //// The drawings that a browser with no saved library starts with: each one's
 //// name and source.
 
+import froakie_evolution
 import santa_sleigh
 import snowflake
 import witch_forest
@@ -100,4 +101,5 @@ fn branch(p: Point, d: Point, level: Int, depth: Int) -> List(Path) {
   #("witch_forest", witch_forest.source),
   #("snowflake", snowflake.source),
   #("santa_sleigh", santa_sleigh.source),
+  #("froakie_evolution", froakie_evolution.source),
 ]
