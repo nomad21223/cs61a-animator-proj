@@ -22,8 +22,8 @@ const Y_MAX = 330;
 const ARENA_X = 470;
 const ARENA_Y = 450;
 const SCALE = 1.25;
-const SPEED = 400;
-const LADROS_SPEED = 340;
+const SPEED = 600;
+const LADROS_SPEED = 510;
 const BLADE = 72;
 const SEPARATE = 46;
 const SWING = 0.26;
@@ -32,8 +32,12 @@ const DIM = 0.4;
 const IFRAMES = 0.62;
 const HITS_TO_WIN = 5;
 const HEARTS = 3;
-const VOLLEY = 22;
-const STRAIGHT_SPEED = 840;
+const VOLLEY = 16;
+const STRAIGHT_SPEED = 1260;
+const CURVE_SPEED = 260;
+// Same reach as the slower burst, so the flight and the plant both end sooner.
+const CURVE_LIFE = 3.0;
+const BARRAGE_TIME = 3.5;
 const CURVE_CUT = 22;
 const BEAM_TAIL = 120;
 
@@ -179,7 +183,7 @@ function clamp(v, lo, hi) {
 
 function beginBarrage() {
   pattern = "barrage";
-  patternT = 5.2;
+  patternT = BARRAGE_TIME;
   volleyLeft = VOLLEY;
   volleyCd = 0;
   strafe = Math.random() < 0.5 ? -1 : 1;
@@ -249,11 +253,11 @@ function fireCurveBurst() {
       x,
       y,
       ang,
-      speed: 175,
+      speed: CURVE_SPEED,
       phase: "fly",
       t: 0,
       kind: "homing",
-      life: 4.5,
+      life: CURVE_LIFE,
       path: [{ x, y }],
     });
   }
