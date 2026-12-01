@@ -248,6 +248,7 @@ fn convert_expr(expr: glance.Expression, at: Liner) -> Result(Expr, String) {
     glance.Variable(_, "True") -> Ok(evaluator.LiteralBool(True))
     glance.Variable(_, "False") -> Ok(evaluator.LiteralBool(False))
     glance.Variable(_, name) -> Ok(evaluator.Var(name))
+    glance.String(_, value) -> Ok(evaluator.LiteralString(value))
     glance.Int(location, s) -> {
       case int.parse(s) {
         Ok(n) -> Ok(evaluator.LiteralInt(n))

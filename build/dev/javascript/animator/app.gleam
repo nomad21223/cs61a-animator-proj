@@ -1,9 +1,14 @@
 //// Animator -- an application for program-generated drawings.
 
 import builtins
+import data
 import drawing
 import editor
 import errors
+import game
+import gleam/float
+import gleam/int
+import gleam/list
 import gleam/result
 import gleam/string
 import lustre
@@ -11,13 +16,16 @@ import lustre/attribute as attr
 import lustre/effect.{type Effect}
 import lustre/element.{type Element}
 import lustre/element/html
+import lustre/element/keyed
+import lustre/element/svg
 import lustre/event
 import parser
+import render
 import shape.{type Path}
 
 /// Your app's public address, once you've deployed it in Problem 13, such as
 /// "https://your-username.github.io/animator/".
-pub const public_url = ""
+pub const public_url = "https://nomad21223.github.io/cs61a-animator-proj/"
 
 /// Set to True if you would like your app's URL included in the course gallery.
 pub const include_app_in_gallery = False
@@ -28,7 +36,29 @@ pub const video_url = ""
 /// Set to True if you would like your video included in the course gallery.
 pub const include_video_in_gallery = False
 
-const default_code = "fn draw(shape_slider: Int) -> List(Path) {\n  [Path(Line(Point(0, 0), Point(100, 100)), 0, 10, 2)]\n}\n"
+const default_code =
+  "fn draw(shape_slider: Int) -> List(Path) {\n  [Path(Line(Point(0, 0), Point(100, 100)), 0, 10, 2)]\n}\n"
+
+// The select option that asks for a new drawing's name. It is not itself a drawing.
+const new_drawing_option = "New drawing…"
+
+// Paths carry no colour of their own. This stroke reads on the dark canvas.
+const stroke_color = "#e8d8b0"
+
+// shape_slider is an integer in [0, 100], the range the editor reference describes.
+const min_shape = 0
+
+const max_shape = 100
+
+// Speed is a multiple of normal speed. 1.0 is where playback starts, 0 pauses,
+// and a negative rate plays the drawing backward. The step is a tenth.
+const min_speed = -5.0
+
+const max_speed = 5.0
+
+const speed_tenths_min = -50
+
+const speed_tenths_max = 50
 
 // ── Model ──────────────────────────────────────────────────────────────────────
 
@@ -38,8 +68,30 @@ pub type Model {
     source: String,
     // Whether the code editor is shown.
     code_open: Bool,
-    output: String,
+    // Empty when the current source draws. Otherwise the message shown to the user.
+    error: String,
+    // The integer passed to draw as shape_slider.
+    shape_slider: Int,
+    // The animation rate last chosen on the speed slider.
+    speed: Float,
+    // Pause holds the clock. Play resumes at speed, or at 1.0 if that is 0.
+    paused: Bool,
+    // Every saved drawing, and which one is open.
+    library: data.Library,
+    // Bumped so the drawing menu is recreated after a cancelled prompt.
+    menu_epoch: Int,
+    // Drawing is the animator. Game is the fight you play as Asta.
+    mode: Mode,
+    // "play", "won", or "lost". Hearts left, and hits Ladros has taken.
+    game_status: String,
+    hearts: Int,
+    hits: Int,
   )
+}
+
+pub type Mode {
+  Drawing
+  Game
 }
 
 pub type Msg {
@@ -47,17 +99,49 @@ pub type Msg {
 
   // Layout controls
   ToggleCode
+
+  // Slider input values arrive as the strings the range controls emit.
+  SetShapeSlider(String)
+  SetSpeed(String)
+  TogglePlay
+  ResetClock
+
+  // The drawing menu. Opened is the library's current source, evaluated once
+  // the editor for it has been mounted.
+  SelectDrawing(String)
+  CreateDrawing(String)
+  Opened(String)
+
+  EnterDrawing
+  EnterGame
+  GameReport(String, Int, Int)
+  GameReset
 }
 
 // ── Init ───────────────────────────────────────────────────────────────────────
 
 pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
+  let library = data.load()
+  let source = data.current_source(library)
   #(
-    Model(source: "", code_open: True, output: ""),
+    Model(
+      source: source,
+      code_open: True,
+      error: "",
+      shape_slider: 0,
+      speed: 1.0,
+      paused: False,
+      library: library,
+      menu_epoch: 0,
+      mode: Drawing,
+      game_status: "play",
+      hearts: 3,
+      hits: 0,
+    ),
     // Effects that happen automatically at the start go here.
     effect.batch([
-      editor.mount(default_code, SetCode),
-      effect.from(fn(dispatch) { dispatch(SetCode(default_code)) }),
+      editor.mount(source, SetCode),
+      effect.from(fn(dispatch) { dispatch(Opened(source)) }),
     ]),
   )
 }
@@ -74,6 +158,117 @@ fn run_source(shape_slider: Int, source: String) -> Result(List(Path), String) {
   }
 }
 
+// The rate the canvas should use. Pause forces 0 without moving the slider.
+fn rate_of(model: Model) -> Float {
+  case model.paused {
+    True -> 0.0
+    False -> model.speed
+  }
+}
+
+// Send paths to the canvas. A new program plays from the beginning; a shape-slider
+// change keeps the clock, so a finished drawing stays finished.
+fn show_drawing(paths: List(Path), speed: Float, restart: Bool) -> Effect(Msg) {
+  effect.from(fn(_) {
+    list.map(paths, fn(path) { render.render_path(path, stroke_color) })
+    |> render.set_drawing
+    render.set_speed(speed)
+    case restart {
+      True -> render.reset_clock()
+      False -> Nil
+    }
+  })
+}
+
+// Nearest tenth inside the speed slider's range, so the thumb, the label, and
+// the rate passed to render.set_speed stay on the same steps.
+fn speed_tenths(rate: Float) -> Int {
+  float.round(rate *. 10.0)
+  |> int.clamp(min: speed_tenths_min, max: speed_tenths_max)
+}
+
+fn parse_rate(text: String) -> Result(Float, Nil) {
+  case float.parse(text) {
+    Ok(rate) -> Ok(rate)
+    Error(_) ->
+      case int.parse(text) {
+        Ok(n) -> Ok(int.to_float(n))
+        Error(_) -> Error(Nil)
+      }
+  }
+}
+
+// Replace the canvas with nothing. Opening a drawing that does not parse or
+// evaluate uses this, so the previous drawing does not stay on screen.
+fn clear_drawing(speed: Float) -> Effect(Msg) {
+  effect.from(fn(_) {
+    render.set_drawing([])
+    render.set_speed(speed)
+    render.reset_clock()
+  })
+}
+
+// Save source into the open drawing, show it, and optionally replace the editor
+// text. A failure while editing keeps the last picture; a failure while opening
+// a drawing clears the canvas.
+fn apply_source(
+  model: Model,
+  source: String,
+  clear_on_error: Bool,
+  remount: Bool,
+) -> #(Model, Effect(Msg)) {
+  let library = data.with_source(model.library, source)
+  let model = Model(..model, library: library, source: source)
+  let #(model, draw) = case run_source(model.shape_slider, source) {
+    Ok(paths) -> #(
+      Model(..model, error: ""),
+      show_drawing(paths, rate_of(model), True),
+    )
+    Error(message) -> {
+      let draw = case clear_on_error {
+        True -> clear_drawing(rate_of(model))
+        False -> effect.none()
+      }
+      #(Model(..model, error: message), draw)
+    }
+  }
+  let mount = case remount {
+    True -> editor.mount(source, SetCode)
+    False -> effect.none()
+  }
+  #(
+    model,
+    effect.batch([
+      effect.from(fn(_) { data.save(library) }),
+      mount,
+      draw,
+    ]),
+  )
+}
+
+fn open_named(model: Model, name: String) -> #(Model, Effect(Msg)) {
+  case name == model.library.current {
+    True -> #(model, effect.none())
+    False ->
+      case data.focus(model.library, name) {
+        Error(_) -> #(model, effect.none())
+        Ok(library) -> {
+          let source = data.current_source(library)
+          apply_source(Model(..model, library: library), source, True, True)
+        }
+      }
+  }
+}
+
+fn format_tenths(tenths: Int) -> String {
+  let sign = case tenths < 0 {
+    True -> "-"
+    False -> ""
+  }
+  let abs = int.absolute_value(tenths)
+  sign <> int.to_string(abs / 10) <> "." <> int.to_string(abs % 10)
+}
+
 // ── Update ─────────────────────────────────────────────────────────────────────
 
 pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
@@ -81,31 +276,166 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     ToggleCode -> #(Model(..model, code_open: !model.code_open), effect.none())
 
     // After each keystroke in the editor, evaluate user code and report errors.
-    SetCode(text) ->
-      case run_source(10, text) {
-        // Parsed and evaluated: show the result.
-        Ok(paths) -> #(
-          Model(..model, output: string.inspect(paths), source: text),
+    // The text is saved even when it does not run, so a reload can restore it.
+    SetCode(text) -> apply_source(model, text, False, False)
+
+    Opened(source) -> apply_source(model, source, True, False)
+
+    SelectDrawing(value) ->
+      case value == new_drawing_option {
+        True -> #(
+          model,
+          effect.from(fn(dispatch) {
+            dispatch(CreateDrawing(data.prompt_drawing_name()))
+          }),
+        )
+        False -> open_named(model, value)
+      }
+
+    // An empty name is the prompt's cancel. Choosing the name of an existing
+    // drawing opens it; any other name appends a new drawing.
+    CreateDrawing(raw) -> {
+      let name = string.trim(raw)
+      case name == "" || name == new_drawing_option {
+        True -> #(
+          Model(..model, menu_epoch: model.menu_epoch + 1),
           effect.none(),
         )
-        // Broken (parse or evaluation): show the error.
-        Error(msg) -> #(
-          Model(..model, output: msg, source: text),
+        False -> {
+          let library = data.ensure(model.library, name, default_code)
+          let source = data.current_source(library)
+          case
+            library.current == model.library.current && source == model.source
+          {
+            True -> #(
+              Model(..model, menu_epoch: model.menu_epoch + 1),
+              effect.none(),
+            )
+            False ->
+              apply_source(Model(..model, library: library), source, True, True)
+          }
+        }
+      }
+    }
+
+    // The shape slider's value is the shape_slider argument of draw.
+    SetShapeSlider(text) ->
+      case int.parse(text) {
+        Error(_) -> #(model, effect.none())
+        Ok(raw) -> {
+          let shape_slider = int.clamp(raw, min: min_shape, max: max_shape)
+          case run_source(shape_slider, model.source) {
+            Ok(paths) -> #(
+              Model(..model, error: "", shape_slider: shape_slider),
+              show_drawing(paths, rate_of(model), False),
+            )
+            Error(message) -> #(
+              Model(..model, error: message, shape_slider: shape_slider),
+              effect.none(),
+            )
+          }
+        }
+      }
+
+    // Positive, zero, and negative rates are all meaningful: render.set_speed
+    // treats them as forward, paused, and backward. A range input reports
+    // whole numbers without a decimal point ("0", "-5"), which float.parse
+    // rejects, so those fall back to int.parse.
+    SetSpeed(text) ->
+      case parse_rate(text) {
+        Error(_) -> #(model, effect.none())
+        Ok(rate) -> {
+          let tenths = speed_tenths(rate)
+          let speed = int.to_float(tenths) /. 10.0
+          let send = case model.paused {
+            True -> 0.0
+            False -> speed
+          }
+          #(
+            Model(..model, speed: speed),
+            effect.from(fn(_) { render.set_speed(send) }),
+          )
+        }
+      }
+
+    TogglePlay ->
+      case model.paused {
+        True -> {
+          let speed = case model.speed == 0.0 {
+            True -> 1.0
+            False -> model.speed
+          }
+          #(
+            Model(..model, paused: False, speed: speed),
+            effect.from(fn(_) { render.set_speed(speed) }),
+          )
+        }
+        False -> #(
+          Model(..model, paused: True),
+          effect.from(fn(_) { render.set_speed(0.0) }),
+        )
+      }
+
+    ResetClock -> #(model, effect.from(fn(_) { render.reset_clock() }))
+
+    EnterDrawing ->
+      case model.mode {
+        Drawing -> #(model, effect.none())
+        Game -> #(
+          Model(..model, mode: Drawing),
+          effect.from(fn(_) {
+            game.stop()
+            render.set_speed(rate_of(model))
+          }),
+        )
+      }
+
+    EnterGame ->
+      case model.mode {
+        Game -> #(model, effect.none())
+        Drawing -> #(
+          Model(
+            ..model,
+            mode: Game,
+            game_status: "play",
+            hearts: 3,
+            hits: 0,
+          ),
+          effect.from(fn(dispatch) {
+            render.set_speed(0.0)
+            game.start(fn(status, hearts, hits) {
+              dispatch(GameReport(status, hearts, hits))
+            })
+          }),
+        )
+      }
+
+    GameReport(status, hearts, hits) ->
+      case model.mode {
+        Drawing -> #(model, effect.none())
+        Game -> #(
+          Model(..model, game_status: status, hearts: hearts, hits: hits),
           effect.none(),
         )
       }
+
+    GameReset -> #(
+      Model(..model, game_status: "play", hearts: 3, hits: 0),
+      effect.from(fn(_) { game.reset() }),
+    )
   }
 }
 
 // ── View ──────────────────────────────────────────────────────────────────
 //
-// Two side-by-side panes: the code editor on the left and its rendered output on
-// the right. The code column can be hidden to expand the right pane.
+// Two side-by-side panes: the code editor on the left and the animation on the
+// right. The code column can be hidden to expand the right pane.
 
 pub fn view(model: Model) -> Element(Msg) {
-  let app_class = case model.code_open {
-    True -> "app"
-    False -> "app code-hidden"
+  let app_class = case model.mode, model.code_open {
+    Game, _ -> "app mode-game code-hidden"
+    Drawing, True -> "app"
+    Drawing, False -> "app code-hidden"
   }
   // The code column still exists even when hidden (CSS collapses it) so the
   // mounted CodeMirror editor keeps its state across show/hide.
@@ -119,15 +449,350 @@ pub fn view(model: Model) -> Element(Msg) {
 
 fn view_anim(model: Model) -> Element(Msg) {
   html.div([attr.class("canvas-area")], [
-    view_reveal_code(model),
-    html.pre([attr.class("output")], [html.text(model.output)]),
+    html.div(stage_attributes(model), [
+      view_reveal_code(model),
+      html.canvas([
+        attr.id("animation-canvas"),
+        attr.class(case model.mode {
+          Game -> "canvas is-hidden"
+          Drawing -> "canvas"
+        }),
+      ]),
+      view_game_canvas(model),
+      view_error(model),
+      view_game_overlay(model),
+    ]),
+    view_controls(model),
   ])
+}
+
+fn view_game_canvas(model: Model) -> Element(Msg) {
+  case model.mode {
+    Drawing -> element.none()
+    Game ->
+      html.canvas([
+        attr.id("game-canvas"),
+        attr.class("canvas"),
+      ])
+  }
+}
+
+// The title card reads this. It is set only while witch_forest is the open
+// drawing, so the card never appears on the other drawings.
+fn stage_attributes(model: Model) -> List(attr.Attribute(Msg)) {
+  let class_name = attr.class("canvas-stage")
+  case model.mode == Drawing && model.library.current == "witch_forest" {
+    True -> [class_name, attr.attribute("data-witch-forest", "1")]
+    False -> [class_name]
+  }
+}
+
+// The two range controls Gradescope finds by data-test-id. shape_slider is the
+// integer draw receives; speed is the rate passed to render.set_speed.
+fn view_controls(model: Model) -> Element(Msg) {
+  html.div([attr.class("controls")], [
+    view_mode_switch(model),
+    case model.mode {
+      Game -> view_game_bar(model)
+      Drawing -> view_drawing_controls(model)
+    },
+  ])
+}
+
+fn view_drawing_controls(model: Model) -> Element(Msg) {
+  let speed_label = format_tenths(speed_tenths(model.speed))
+  html.div([attr.class("drawing-controls")], [
+    html.div([attr.class("player-row")], [
+      view_transport(model),
+      view_drawing_select(model),
+    ]),
+    html.div([attr.class("sliders-row")], [
+      view_slider(
+        "Shape",
+        "Value passed to draw as shape_slider, from 0 to 100",
+        "shape-slider",
+        int.to_string(min_shape),
+        int.to_string(max_shape),
+        "1",
+        int.to_string(model.shape_slider),
+        int.to_string(model.shape_slider),
+        SetShapeSlider,
+      ),
+      view_slider(
+        "Speed",
+        "Animation speed. 1 is normal, 0 pauses, and negative plays backward",
+        "speed-slider",
+        format_tenths(speed_tenths(min_speed)),
+        format_tenths(speed_tenths(max_speed)),
+        "0.1",
+        speed_label,
+        speed_label <> "×",
+        SetSpeed,
+      ),
+    ]),
+  ])
+}
+
+fn view_transport(model: Model) -> Element(Msg) {
+  let #(label, glyph) = case model.paused {
+    True -> #("Play", play_icon())
+    False -> #("Pause", pause_icon())
+  }
+  html.div([attr.class("transport")], [
+    html.button(
+      [
+        attr.class("transport-btn play-btn"),
+        attr.type_("button"),
+        attr.attribute("data-test-id", "play-toggle"),
+        attr.attribute("aria-label", label),
+        attr.attribute("title", label),
+        event.on_click(TogglePlay),
+      ],
+      [glyph],
+    ),
+    html.button(
+      [
+        attr.class("transport-btn reset-btn"),
+        attr.type_("button"),
+        attr.attribute("data-test-id", "reset-clock"),
+        attr.attribute("aria-label", "Reset"),
+        attr.attribute("title", "Jump back to the start of the drawing"),
+        event.on_click(ResetClock),
+      ],
+      [reset_icon(), html.span([attr.class("btn-label")], [html.text("Reset")])],
+    ),
+  ])
+}
+
+fn icon(name: String, d: String) -> Element(Msg) {
+  svg.svg(
+    [
+      attr.class("icon " <> name),
+      attr.attribute("viewBox", "0 0 24 24"),
+      attr.attribute("aria-hidden", "true"),
+    ],
+    [
+      svg.path([
+        attr.attribute("d", d),
+        attr.attribute("fill", "currentColor"),
+      ]),
+    ],
+  )
+}
+
+fn play_icon() -> Element(Msg) {
+  icon("play-glyph", "M8 5v14l11-7z")
+}
+
+fn pause_icon() -> Element(Msg) {
+  icon("pause-glyph", "M6 5h4v14H6zM14 5h4v14h-4z")
+}
+
+fn reset_icon() -> Element(Msg) {
+  icon("reset-glyph", "M12 5V2L7 7l5 5V8a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z")
+}
+
+fn view_drawing_select(model: Model) -> Element(Msg) {
+  html.label([attr.class("control drawing-control")], [
+    html.span([attr.class("control-name")], [html.text("Drawing")]),
+    // Rebuild the menu whenever the open drawing changes. Setting the select's
+    // value before its options exist makes the browser keep the first entry, so
+    // the open drawing is marked with selected on its option instead.
+    keyed.div([attr.class("drawing-menu")], [
+      #(
+        model.library.current <> ":" <> int.to_string(model.menu_epoch),
+        html.select(
+          [
+            attr.class("drawing-select"),
+            attr.attribute("title", "Choose a drawing, or create a new one"),
+            attr.attribute("data-test-id", "drawing-select"),
+            event.on_change(SelectDrawing),
+          ],
+          list.map(model.library.drawings, fn(drawing) {
+            html.option(
+              [
+                attr.value(drawing.name),
+                attr.selected(drawing.name == model.library.current),
+              ],
+              drawing.name,
+            )
+          })
+            |> list.append([
+              html.option([attr.value(new_drawing_option)], new_drawing_option),
+            ]),
+        ),
+      ),
+    ]),
+  ])
+}
+
+fn view_slider(
+  name: String,
+  title: String,
+  test_id: String,
+  min: String,
+  max: String,
+  step: String,
+  value: String,
+  readout: String,
+  on_input: fn(String) -> Msg,
+) -> Element(Msg) {
+  html.label([attr.class("control")], [
+    html.span([attr.class("control-head")], [
+      html.span([attr.class("control-name")], [html.text(name)]),
+      html.span([attr.class("control-value")], [html.text(readout)]),
+    ]),
+    html.input([
+      attr.class("slider"),
+      attr.type_("range"),
+      attr.min(min),
+      attr.max(max),
+      attr.step(step),
+      attr.value(value),
+      attr.attribute("title", title),
+      attr.attribute("data-test-id", test_id),
+      event.on_input(on_input),
+      event.on_change(on_input),
+    ]),
+  ])
+}
+
+// The current failure, over the canvas. Nothing is rendered while the code draws.
+fn view_error(model: Model) -> Element(Msg) {
+  case model.error {
+    "" -> element.none()
+    msg ->
+      html.pre(
+        [
+          attr.class("output"),
+          attr.attribute("role", "alert"),
+          attr.styles([
+            #("position", "absolute"),
+            #("top", "0"),
+            #("right", "0"),
+            #("left", "0"),
+            #("z-index", "5"),
+            #("max-height", "40%"),
+            #("background", "rgba(10, 10, 20, 0.94)"),
+            #("border-bottom", "1px solid #8a4a4a"),
+            #("color", "#ffb4b4"),
+          ]),
+        ],
+        [html.text(msg)],
+      )
+  }
 }
 
 // The button that brings the code column back, overlaid on the top-left of the
 // right pane. Nothing is rendered while the column is already showing (its own
 // header holds the button that hides it).
+fn view_mode_switch(model: Model) -> Element(Msg) {
+  html.div([attr.class("mode-switch"), attr.attribute("role", "group")], [
+    mode_button("Drawing", model.mode == Drawing, EnterDrawing),
+    mode_button("Game", model.mode == Game, EnterGame),
+  ])
+}
+
+fn mode_button(label: String, on: Bool, msg: Msg) -> Element(Msg) {
+  let class_name = case on {
+    True -> "mode-btn is-active"
+    False -> "mode-btn"
+  }
+  html.button(
+    [
+      attr.class(class_name),
+      attr.type_("button"),
+      attr.attribute("aria-pressed", case on {
+        True -> "true"
+        False -> "false"
+      }),
+      event.on_click(msg),
+    ],
+    [html.text(label)],
+  )
+}
+
+fn view_game_bar(model: Model) -> Element(Msg) {
+  html.div([attr.class("game-bar"), attr.attribute("role", "status")], [
+    html.span([attr.class("hearts")], [
+      html.span([attr.class("control-name")], [html.text("Asta")]),
+      html.span([attr.class("heart-marks")], [html.text(heart_row(model.hearts, 3))]),
+    ]),
+    html.span([attr.class("ladros-pips")], [
+      html.span([attr.class("control-name")], [html.text("Ladros")]),
+      html.span([attr.class("pip-marks")], [html.text(pip_row(5 - model.hits, 5))]),
+    ]),
+    html.span([attr.class("game-hint")], [
+      html.text("W or ↑ up, S or ↓ down, A or ← left, D or → right, Space swings"),
+    ]),
+  ])
+}
+
+fn heart_row(filled: Int, left: Int) -> String {
+  case left {
+    0 -> ""
+    _ ->
+      case filled > 0 {
+        True -> "♥ " <> heart_row(filled - 1, left - 1)
+        False -> "♡ " <> heart_row(filled, left - 1)
+      }
+  }
+}
+
+fn pip_row(filled: Int, left: Int) -> String {
+  case left {
+    0 -> ""
+    _ ->
+      case filled > 0 {
+        True -> "● " <> pip_row(filled - 1, left - 1)
+        False -> "○ " <> pip_row(filled, left - 1)
+      }
+  }
+}
+
+fn view_game_overlay(model: Model) -> Element(Msg) {
+  case model.mode, model.game_status {
+    Game, "lost" ->
+      game_card(
+        "defeated",
+        "Defeated",
+        "Ladros hit you three times.",
+      )
+    Game, "won" ->
+      game_card(
+        "victory",
+        "Victory",
+        "You cut Ladros down.",
+      )
+    _, _ -> element.none()
+  }
+}
+
+fn game_card(kind: String, title: String, detail: String) -> Element(Msg) {
+  html.div([attr.class("game-overlay")], [
+    html.div([attr.class("game-card " <> kind)], [
+      html.h2([attr.class("game-card-title")], [html.text(title)]),
+      html.p([attr.class("game-card-detail")], [html.text(detail)]),
+      html.button(
+        [
+          attr.class("transport-btn reset-btn game-reset"),
+          attr.type_("button"),
+          event.on_click(GameReset),
+        ],
+        [html.text("Reset")],
+      ),
+    ]),
+  ])
+}
+
 fn view_reveal_code(model: Model) -> Element(Msg) {
+  case model.mode {
+    Game -> element.none()
+    Drawing -> view_reveal_code_drawing(model)
+  }
+}
+
+fn view_reveal_code_drawing(model: Model) -> Element(Msg) {
   case model.code_open {
     True -> element.none()
     False ->
@@ -137,7 +802,7 @@ fn view_reveal_code(model: Model) -> Element(Msg) {
           attr.attribute("title", "Show code"),
           event.on_click(ToggleCode),
         ],
-        [html.text("⟩")],
+        [html.text("Show code")],
       )
   }
 }
