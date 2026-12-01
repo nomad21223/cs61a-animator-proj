@@ -5,6 +5,7 @@ import data
 import drawing
 import editor
 import errors
+import game
 import gleam/float
 import gleam/int
 import gleam/list
@@ -79,7 +80,18 @@ pub type Model {
     library: data.Library,
     // Bumped so the drawing menu is recreated after a cancelled prompt.
     menu_epoch: Int,
+    // Drawing is the animator. Game is the fight you play as Asta.
+    mode: Mode,
+    // "play", "won", or "lost". Hearts left, and hits Ladros has taken.
+    game_status: String,
+    hearts: Int,
+    hits: Int,
   )
+}
+
+pub type Mode {
+  Drawing
+  Game
 }
 
 pub type Msg {
@@ -99,6 +111,11 @@ pub type Msg {
   SelectDrawing(String)
   CreateDrawing(String)
   Opened(String)
+
+  EnterDrawing
+  EnterGame
+  GameReport(String, Int, Int)
+  GameReset
 }
 
 // ── Init ───────────────────────────────────────────────────────────────────────
@@ -116,6 +133,10 @@ pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
       paused: False,
       library: library,
       menu_epoch: 0,
+      mode: Drawing,
+      game_status: "play",
+      hearts: 3,
+      hits: 0,
     ),
     // Effects that happen automatically at the start go here.
     effect.batch([
@@ -356,6 +377,52 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
       }
 
     ResetClock -> #(model, effect.from(fn(_) { render.reset_clock() }))
+
+    EnterDrawing ->
+      case model.mode {
+        Drawing -> #(model, effect.none())
+        Game -> #(
+          Model(..model, mode: Drawing),
+          effect.from(fn(_) {
+            game.stop()
+            render.set_speed(rate_of(model))
+          }),
+        )
+      }
+
+    EnterGame ->
+      case model.mode {
+        Game -> #(model, effect.none())
+        Drawing -> #(
+          Model(
+            ..model,
+            mode: Game,
+            game_status: "play",
+            hearts: 3,
+            hits: 0,
+          ),
+          effect.from(fn(dispatch) {
+            render.set_speed(0.0)
+            game.start(fn(status, hearts, hits) {
+              dispatch(GameReport(status, hearts, hits))
+            })
+          }),
+        )
+      }
+
+    GameReport(status, hearts, hits) ->
+      case model.mode {
+        Drawing -> #(model, effect.none())
+        Game -> #(
+          Model(..model, game_status: status, hearts: hearts, hits: hits),
+          effect.none(),
+        )
+      }
+
+    GameReset -> #(
+      Model(..model, game_status: "play", hearts: 3, hits: 0),
+      effect.from(fn(_) { game.reset() }),
+    )
   }
 }
 
@@ -365,9 +432,10 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
 // right. The code column can be hidden to expand the right pane.
 
 pub fn view(model: Model) -> Element(Msg) {
-  let app_class = case model.code_open {
-    True -> "app"
-    False -> "app code-hidden"
+  let app_class = case model.mode, model.code_open {
+    Game, _ -> "app mode-game code-hidden"
+    Drawing, True -> "app"
+    Drawing, False -> "app code-hidden"
   }
   // The code column still exists even when hidden (CSS collapses it) so the
   // mounted CodeMirror editor keeps its state across show/hide.
@@ -381,23 +449,39 @@ pub fn view(model: Model) -> Element(Msg) {
 
 fn view_anim(model: Model) -> Element(Msg) {
   html.div([attr.class("canvas-area")], [
-    html.div(stage_attributes(model.library.current), [
+    html.div(stage_attributes(model), [
       view_reveal_code(model),
       html.canvas([
         attr.id("animation-canvas"),
-        attr.class("canvas"),
+        attr.class(case model.mode {
+          Game -> "canvas is-hidden"
+          Drawing -> "canvas"
+        }),
       ]),
+      view_game_canvas(model),
       view_error(model),
+      view_game_overlay(model),
     ]),
     view_controls(model),
   ])
 }
 
+fn view_game_canvas(model: Model) -> Element(Msg) {
+  case model.mode {
+    Drawing -> element.none()
+    Game ->
+      html.canvas([
+        attr.id("game-canvas"),
+        attr.class("canvas"),
+      ])
+  }
+}
+
 // The title card reads this. It is set only while witch_forest is the open
 // drawing, so the card never appears on the other drawings.
-fn stage_attributes(name: String) -> List(attr.Attribute(Msg)) {
+fn stage_attributes(model: Model) -> List(attr.Attribute(Msg)) {
   let class_name = attr.class("canvas-stage")
-  case name == "witch_forest" {
+  case model.mode == Drawing && model.library.current == "witch_forest" {
     True -> [class_name, attr.attribute("data-witch-forest", "1")]
     False -> [class_name]
   }
@@ -406,8 +490,18 @@ fn stage_attributes(name: String) -> List(attr.Attribute(Msg)) {
 // The two range controls Gradescope finds by data-test-id. shape_slider is the
 // integer draw receives; speed is the rate passed to render.set_speed.
 fn view_controls(model: Model) -> Element(Msg) {
-  let speed_label = format_tenths(speed_tenths(model.speed))
   html.div([attr.class("controls")], [
+    view_mode_switch(model),
+    case model.mode {
+      Game -> view_game_bar(model)
+      Drawing -> view_drawing_controls(model)
+    },
+  ])
+}
+
+fn view_drawing_controls(model: Model) -> Element(Msg) {
+  let speed_label = format_tenths(speed_tenths(model.speed))
+  html.div([attr.class("drawing-controls")], [
     html.div([attr.class("player-row")], [
       view_transport(model),
       view_drawing_select(model),
@@ -592,7 +686,113 @@ fn view_error(model: Model) -> Element(Msg) {
 // The button that brings the code column back, overlaid on the top-left of the
 // right pane. Nothing is rendered while the column is already showing (its own
 // header holds the button that hides it).
+fn view_mode_switch(model: Model) -> Element(Msg) {
+  html.div([attr.class("mode-switch"), attr.attribute("role", "group")], [
+    mode_button("Drawing", model.mode == Drawing, EnterDrawing),
+    mode_button("Game", model.mode == Game, EnterGame),
+  ])
+}
+
+fn mode_button(label: String, on: Bool, msg: Msg) -> Element(Msg) {
+  let class_name = case on {
+    True -> "mode-btn is-active"
+    False -> "mode-btn"
+  }
+  html.button(
+    [
+      attr.class(class_name),
+      attr.type_("button"),
+      attr.attribute("aria-pressed", case on {
+        True -> "true"
+        False -> "false"
+      }),
+      event.on_click(msg),
+    ],
+    [html.text(label)],
+  )
+}
+
+fn view_game_bar(model: Model) -> Element(Msg) {
+  html.div([attr.class("game-bar"), attr.attribute("role", "status")], [
+    html.span([attr.class("hearts")], [
+      html.span([attr.class("control-name")], [html.text("Asta")]),
+      html.span([attr.class("heart-marks")], [html.text(heart_row(model.hearts, 3))]),
+    ]),
+    html.span([attr.class("ladros-pips")], [
+      html.span([attr.class("control-name")], [html.text("Ladros")]),
+      html.span([attr.class("pip-marks")], [html.text(pip_row(5 - model.hits, 5))]),
+    ]),
+    html.span([attr.class("game-hint")], [
+      html.text("W or ↑ further, S or ↓ closer, A or ← left, D or → right, Space swings"),
+    ]),
+  ])
+}
+
+fn heart_row(filled: Int, left: Int) -> String {
+  case left {
+    0 -> ""
+    _ ->
+      case filled > 0 {
+        True -> "♥ " <> heart_row(filled - 1, left - 1)
+        False -> "♡ " <> heart_row(filled, left - 1)
+      }
+  }
+}
+
+fn pip_row(filled: Int, left: Int) -> String {
+  case left {
+    0 -> ""
+    _ ->
+      case filled > 0 {
+        True -> "● " <> pip_row(filled - 1, left - 1)
+        False -> "○ " <> pip_row(filled, left - 1)
+      }
+  }
+}
+
+fn view_game_overlay(model: Model) -> Element(Msg) {
+  case model.mode, model.game_status {
+    Game, "lost" ->
+      game_card(
+        "defeated",
+        "Defeated",
+        "Ladros hit you three times.",
+      )
+    Game, "won" ->
+      game_card(
+        "victory",
+        "Victory",
+        "You cut Ladros down.",
+      )
+    _, _ -> element.none()
+  }
+}
+
+fn game_card(kind: String, title: String, detail: String) -> Element(Msg) {
+  html.div([attr.class("game-overlay")], [
+    html.div([attr.class("game-card " <> kind)], [
+      html.h2([attr.class("game-card-title")], [html.text(title)]),
+      html.p([attr.class("game-card-detail")], [html.text(detail)]),
+      html.button(
+        [
+          attr.class("transport-btn reset-btn game-reset"),
+          attr.type_("button"),
+          event.on_click(GameReset),
+        ],
+        [html.text("Reset")],
+      ),
+    ]),
+  ])
+}
+
 fn view_reveal_code(model: Model) -> Element(Msg) {
+  case model.mode {
+    Game -> element.none()
+    Drawing -> view_reveal_code_drawing(model)
+  }
+}
+
+fn view_reveal_code_drawing(model: Model) -> Element(Msg) {
   case model.code_open {
     True -> element.none()
     False ->
