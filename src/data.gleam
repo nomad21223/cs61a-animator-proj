@@ -67,20 +67,46 @@ pub fn load() -> Library {
 // Other drawings are left as they were saved. The current example is the one
 // that ends on the held cut, `fn poster`.
 fn refresh_examples(library: Library) -> Library {
-  Library(
-    ..library,
-    drawings: list.map(library.drawings, fn(drawing) {
-      let current = string.contains(drawing.source, "fn poster(")
-      case drawing.name == "witch_forest" && !current {
-        True ->
-          case list.key_find(examples.all, "witch_forest") {
-            Ok(source) -> Drawing(drawing.name, source)
-            Error(_) -> drawing
-          }
-        False -> drawing
+  let refreshed =
+    Library(
+      ..library,
+      drawings: list.map(library.drawings, fn(drawing) {
+        let current = string.contains(drawing.source, "fn poster(")
+        case drawing.name == "witch_forest" && !current {
+          True ->
+            case list.key_find(examples.all, "witch_forest") {
+              Ok(source) -> Drawing(drawing.name, source)
+              Error(_) -> drawing
+            }
+          False -> drawing
+        }
+      }),
+    )
+  add_missing_examples(refreshed, examples.all)
+}
+
+// A starter drawing that was added after this library was saved is appended.
+// Existing drawings, including ones the user wrote, stay as they are.
+fn add_missing_examples(
+  library: Library,
+  pending: List(#(String, String)),
+) -> Library {
+  case pending {
+    [] -> library
+    [#(name, source), ..rest] -> {
+      let next = case
+        list.find(library.drawings, fn(drawing) { drawing.name == name })
+      {
+        Ok(_) -> library
+        Error(_) ->
+          Library(
+            ..library,
+            drawings: list.append(library.drawings, [Drawing(name, source)]),
+          )
       }
-    }),
-  )
+      add_missing_examples(next, rest)
+    }
+  }
 }
 
 /// Replace the saved library. Sources are written verbatim.
