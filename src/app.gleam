@@ -381,7 +381,7 @@ pub fn view(model: Model) -> Element(Msg) {
 
 fn view_anim(model: Model) -> Element(Msg) {
   html.div([attr.class("canvas-area")], [
-    html.div([attr.class("canvas-stage")], [
+    html.div(stage_attributes(model.library.current), [
       view_reveal_code(model),
       html.canvas([
         attr.id("animation-canvas"),
@@ -391,6 +391,16 @@ fn view_anim(model: Model) -> Element(Msg) {
     ]),
     view_controls(model),
   ])
+}
+
+// The title card reads this. It is set only while witch_forest is the open
+// drawing, so the card never appears on the other drawings.
+fn stage_attributes(name: String) -> List(attr.Attribute(Msg)) {
+  let class_name = attr.class("canvas-stage")
+  case name == "witch_forest" {
+    True -> [class_name, attr.attribute("data-witch-forest", "1")]
+    False -> [class_name]
+  }
 }
 
 // The two range controls Gradescope finds by data-test-id. shape_slider is the
