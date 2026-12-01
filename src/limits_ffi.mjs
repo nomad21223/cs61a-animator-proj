@@ -1,10 +1,11 @@
 // The interpreter's limits. Counting steps uses mutation, and both limits end an
 // evaluation by unwinding the JavaScript stack, so this is written in JavaScript.
 
-// The most steps a whole evaluation may spend, across every branch. Sized so that
-// even a program that spends them all on the interpreter's slowest operations
-// finishes in well under a tenth of a second.
-const STEP_LIMIT = 250000;
+// The most steps a whole evaluation may spend, across every branch. The Witch
+// Forest fight is one long drawing with a pose every fraction of a second, so
+// the budget covers that scene. A program that spent the whole budget on the
+// interpreter's slowest operations would still finish in a fraction of a second.
+const STEP_LIMIT = 2000000;
 
 const OUT_OF_STEPS = {};
 

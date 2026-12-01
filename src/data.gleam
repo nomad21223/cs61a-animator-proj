@@ -65,14 +65,12 @@ pub fn load() -> Library {
 
 // A saved witch_forest from an older example is replaced by the current one.
 // Other drawings are left as they were saved. The current example is the one
-// whose camera uses `70 + z`.
+// whose camera uses `62 + z`.
 fn refresh_examples(library: Library) -> Library {
   Library(
     ..library,
     drawings: list.map(library.drawings, fn(drawing) {
-      let current =
-        string.contains(drawing.source, "70 + z")
-        && !string.contains(drawing.source, "fn mark")
+      let current = string.contains(drawing.source, "62 + z")
       case drawing.name == "witch_forest" && !current {
         True ->
           case list.key_find(examples.all, "witch_forest") {
