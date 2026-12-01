@@ -129,6 +129,8 @@ function refresh_examples(library) {
         return refresh_source(drawing, "fn poster(");
       } else if ($ === "santa_sleigh") {
         return refresh_source(drawing, "fn away(");
+      } else if ($ === "froakie_evolution") {
+        return refresh_source(drawing, "ref-sprites");
       } else {
         return drawing;
       }

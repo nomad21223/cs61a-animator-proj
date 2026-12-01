@@ -65,16 +65,18 @@ pub fn load() -> Library {
 
 // A saved witch_forest from an older example is replaced by the current one.
 // A saved santa_sleigh that does not yet fly away is replaced the same way.
-// Drawings added after a library was saved, including snowflake and
-// santa_sleigh, are appended. Other drawings are left as they were saved.
-// The current witch-forest example is the one that ends on the held cut,
-// `fn poster`.
+// A saved froakie_evolution traced from an older pose is replaced when it
+// lacks the reference-sprite marker. Drawings added after a library was
+// saved, including snowflake and santa_sleigh, are appended. Other drawings
+// are left as they were saved. The current witch-forest example is the one
+// that ends on the held cut, `fn poster`.
 fn refresh_examples(library: Library) -> Library {
   let drawings =
     list.map(library.drawings, fn(drawing) {
       case drawing.name {
         "witch_forest" -> refresh_source(drawing, "fn poster(")
         "santa_sleigh" -> refresh_source(drawing, "fn away(")
+        "froakie_evolution" -> refresh_source(drawing, "ref-sprites")
         _ -> drawing
       }
     })
