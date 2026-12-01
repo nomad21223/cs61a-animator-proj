@@ -1,5 +1,7 @@
 //# sourceMappingURL=examples.mjs.map
 import { List$Empty$const as $List$Empty$const, prepend as listPrepend } from "./gleam.mjs";
+import * as $santa_sleigh from "./santa_sleigh.mjs";
+import * as $snowflake from "./snowflake.mjs";
 import * as $witch_forest from "./witch_forest.mjs";
 
 export const all = /* @__PURE__ */ listPrepend(
@@ -22,7 +24,16 @@ export const all = /* @__PURE__ */ listPrepend(
           "tree",
           "fn draw(shape_slider: Int) -> List(Path) {\n  let depth = 4 + shape_slider / 20\n  branch(Point(0, 420), Point(0, -220), 0, depth)\n}\n\nfn branch(p: Point, d: Point, level: Int, depth: Int) -> List(Path) {\n  case level == depth {\n    True -> []\n    False -> {\n      let q = Point(p.x + d.x, p.y + d.y)\n      let left = Point({ d.x - d.y } / 2, { d.y + d.x } / 2)\n      let right = Point({ d.x + d.y } / 2, { d.y - d.x } / 2)\n      [\n        Path(Line(p, q), level * 4, level * 4 + 4, depth - level),\n        ..list.append(\n          branch(q, left, level + 1, depth),\n          branch(q, right, level + 1, depth),\n        )\n      ]\n    }\n  }\n}\n",
         ],
-        listPrepend(["witch_forest", $witch_forest.source], $List$Empty$const),
+        listPrepend(
+          ["witch_forest", $witch_forest.source],
+          listPrepend(
+            ["snowflake", $snowflake.source],
+            listPrepend(
+              ["santa_sleigh", $santa_sleigh.source],
+              $List$Empty$const,
+            ),
+          ),
+        ),
       ),
     ),
   ),

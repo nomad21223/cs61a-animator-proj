@@ -1,6 +1,8 @@
 //// The drawings that a browser with no saved library starts with: each one's
 //// name and source.
 
+import santa_sleigh
+import snowflake
 import witch_forest
 
 pub const all = [
@@ -96,4 +98,6 @@ fn branch(p: Point, d: Point, level: Int, depth: Int) -> List(Path) {
 ",
   ),
   #("witch_forest", witch_forest.source),
+  #("snowflake", snowflake.source),
+  #("santa_sleigh", santa_sleigh.source),
 ]
