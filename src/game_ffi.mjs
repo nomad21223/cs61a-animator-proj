@@ -14,13 +14,16 @@ let lastReport = "";
 
 const keys = new Set();
 
-const X_MIN = -340;
-const X_MAX = 340;
-const Y_MIN = -130;
-const Y_MAX = 165;
+const X_MIN = -390;
+const X_MAX = 390;
+const Y_MIN = -300;
+const Y_MAX = 330;
+const ARENA_X = 470;
+const ARENA_Y = 450;
 const SCALE = 1.25;
-const SPEED = 250;
-const MELEE = 62;
+const SPEED = 400;
+const LADROS_SPEED = 340;
+const BLADE = 72;
 const SEPARATE = 46;
 const SWING = 0.26;
 const SWING_CD = 0.34;
@@ -265,8 +268,8 @@ function moveLadros(dt) {
     const dx = tx - ladros.x;
     const dy = ty - ladros.y;
     const d = Math.hypot(dx, dy) || 1;
-    ladros.vx = damp(ladros.vx, (dx / d) * 210, dt, 3.4);
-    ladros.vy = damp(ladros.vy, (dy / d) * 210, dt, 3.4);
+    ladros.vx = damp(ladros.vx, (dx / d) * LADROS_SPEED, dt, 4.6);
+    ladros.vy = damp(ladros.vy, (dy / d) * LADROS_SPEED, dt, 4.6);
     if (ladros.dim <= 0 && attackCd <= 0 && dist > 120 && dist < 460) fireStraight();
   }
   ladros.x = clamp(ladros.x + ladros.vx * dt, X_MIN, X_MAX);
@@ -365,7 +368,8 @@ function update(dt) {
   }
 
   if (swingT > 0 && !swingLanded && ladros.dim <= 0) {
-    if (Math.hypot(asta.x - ladros.x, asta.y - ladros.y) < MELEE) {
+    const blade = swordEnds();
+    if (distToSegment(ladros.x, ladros.y, blade.x1, blade.y1, blade.x2, blade.y2) < BLADE) {
       swingLanded = true;
       hurtLadros();
     }
@@ -451,15 +455,39 @@ function bolt(x0, y0, x1, y1, edge, fill, width) {
   ctx.stroke();
 }
 
-function drawAsta() {
-  const edge = asta.iframes > 0 && Math.sin(time * 40) > 0 ? "#fff1c4" : "#ff2d2d";
-  const fill = "#12080c";
+function swordEnds() {
   const dir = ladros.x >= asta.x ? 1 : -1;
   const u = swingT > 0 ? 1 - swingT / SWING : 0;
   const ang = swingT > 0 ? -1.15 + u * 2.7 : -0.25;
   const len = swingT > 0 ? 108 : 72;
   const sx = 12 + Math.cos(ang) * len;
   const sy = -8 + Math.sin(ang) * len * 0.62;
+  return {
+    dir,
+    sx,
+    sy,
+    x1: asta.x + dir * 4 * SCALE,
+    y1: asta.y - 18 * SCALE,
+    x2: asta.x + dir * sx * SCALE,
+    y2: asta.y + sy * SCALE,
+  };
+}
+
+function distToSegment(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len2 = dx * dx + dy * dy || 1;
+  const t = clamp(((px - x1) * dx + (py - y1) * dy) / len2, 0, 1);
+  return Math.hypot(px - (x1 + dx * t), py - (y1 + dy * t));
+}
+
+function drawAsta() {
+  const edge = asta.iframes > 0 && Math.sin(time * 40) > 0 ? "#fff1c4" : "#ff2d2d";
+  const fill = "#12080c";
+  const blade = swordEnds();
+  const dir = blade.dir;
+  const sx = blade.sx;
+  const sy = blade.sy;
   const x = asta.x;
   const y = asta.y;
   ink(x, y, dir, -8, -78, 10, -78, edge, fill, 3);
@@ -538,12 +566,18 @@ function drawSparks() {
 }
 
 function drawArena() {
-  bolt(-400, -280, 400, -280, "#3a2a1c", "#6b4a2e", 2);
-  bolt(-400, 280, 400, 280, "#3a2a1c", "#6b4a2e", 2);
-  bolt(-400, -280, -400, 280, "#3a2a1c", "#6b4a2e", 2);
-  bolt(400, -280, 400, 280, "#3a2a1c", "#6b4a2e", 2);
-  bolt(-400, -80, 400, -80, "#2a2018", "#4a3524", 1.4);
-  bolt(-400, 80, 400, 80, "#2a2018", "#4a3524", 1.4);
+  const x0 = -ARENA_X;
+  const x1 = ARENA_X;
+  const y0 = -ARENA_Y;
+  const y1 = ARENA_Y;
+  bolt(x0, y0, x1, y0, "#3a2a1c", "#6b4a2e", 2);
+  bolt(x0, y1, x1, y1, "#3a2a1c", "#6b4a2e", 2);
+  bolt(x0, y0, x0, y1, "#3a2a1c", "#6b4a2e", 2);
+  bolt(x1, y0, x1, y1, "#3a2a1c", "#6b4a2e", 2);
+  const yA = y0 + (y1 - y0) / 3;
+  const yB = y0 + (2 * (y1 - y0)) / 3;
+  bolt(x0, yA, x1, yA, "#2a2018", "#4a3524", 1.4);
+  bolt(x0, yB, x1, yB, "#2a2018", "#4a3524", 1.4);
 }
 
 function draw() {
