@@ -32,6 +32,9 @@ const IFRAMES = 0.62;
 const HITS_TO_WIN = 5;
 const HEARTS = 3;
 const VOLLEY = 8;
+const VOLLEY_GAP = 1.28;
+const STRAIGHT_SPEED = 840;
+const CURVE_CUT = 22;
 
 let asta;
 let ladros;
@@ -175,9 +178,9 @@ function clamp(v, lo, hi) {
 
 function beginBarrage() {
   pattern = "barrage";
-  patternT = 3.6;
+  patternT = 11;
   volleyLeft = VOLLEY;
-  volleyCd = 0.2;
+  volleyCd = 0.8;
   strafe = Math.random() < 0.5 ? -1 : 1;
 }
 
@@ -248,7 +251,7 @@ function fireHoming() {
     path: [{ x, y }],
   });
   volleyLeft -= 1;
-  volleyCd = 0.32;
+  volleyCd = VOLLEY_GAP;
 }
 
 function moveLadros(dt) {
@@ -289,7 +292,7 @@ function updateShots(dt) {
       }
       if (s.t > 0.22) {
         s.phase = "fly";
-        s.speed = 480;
+        s.speed = STRAIGHT_SPEED;
       }
       keep.push(s);
       continue;
@@ -307,6 +310,13 @@ function updateShots(dt) {
     if (s.path) {
       const last = s.path[s.path.length - 1];
       if (Math.hypot(s.x - last.x, s.y - last.y) > 4) s.path.push({ x: s.x, y: s.y });
+    }
+    if (s.kind === "homing") {
+      const cut = swordCutsCurve(s);
+      if (cut) {
+        sparks.push({ x: cut.x, y: cut.y, life: 0.16, kind: "block" });
+        continue;
+      }
     }
     if (s.x < -480 || s.x > 480 || s.y < -480 || s.y > 480) continue;
     const near = Math.hypot(s.x - asta.x, s.y - asta.y);
@@ -479,6 +489,76 @@ function distToSegment(px, py, x1, y1, x2, y2) {
   const len2 = dx * dx + dy * dy || 1;
   const t = clamp(((px - x1) * dx + (py - y1) * dy) / len2, 0, 1);
   return Math.hypot(px - (x1 + dx * t), py - (y1 + dy * t));
+}
+
+function segmentHit(ax, ay, bx, by, cx, cy, dx, dy, reach) {
+  const d1x = bx - ax;
+  const d1y = by - ay;
+  const d2x = dx - cx;
+  const d2y = dy - cy;
+  const rx = ax - cx;
+  const ry = ay - cy;
+  const a = d1x * d1x + d1y * d1y;
+  const e = d2x * d2x + d2y * d2y;
+  const f = d2x * rx + d2y * ry;
+  let s = 0;
+  let t = 0;
+  if (a <= 1e-8 && e <= 1e-8) {
+    s = 0;
+    t = 0;
+  } else if (a <= 1e-8) {
+    s = 0;
+    t = clamp(f / e, 0, 1);
+  } else {
+    const c = d1x * rx + d1y * ry;
+    if (e <= 1e-8) {
+      t = 0;
+      s = clamp(-c / a, 0, 1);
+    } else {
+      const b = d1x * d2x + d1y * d2y;
+      const denom = a * e - b * b;
+      s = denom > 1e-8 ? clamp((b * f - c * e) / denom, 0, 1) : 0;
+      t = (b * s + f) / e;
+      if (t < 0) {
+        t = 0;
+        s = clamp(-c / a, 0, 1);
+      } else if (t > 1) {
+        t = 1;
+        s = clamp((b - c) / a, 0, 1);
+      }
+    }
+  }
+  const px = cx + d2x * t;
+  const py = cy + d2y * t;
+  const qx = ax + d1x * s;
+  const qy = ay + d1y * s;
+  if (Math.hypot(px - qx, py - qy) > reach) return null;
+  return { x: px, y: py };
+}
+
+function swordCutsCurve(s) {
+  if (swingT <= 0 || s.kind !== "homing") return null;
+  const blade = swordEnds();
+  const pts = (s.path && s.path.length ? s.path : []).concat([{ x: s.x, y: s.y }]);
+  if (pts.length < 2) {
+    const only = pts[0];
+    return distToSegment(only.x, only.y, blade.x1, blade.y1, blade.x2, blade.y2) <= CURVE_CUT ? only : null;
+  }
+  for (let i = 1; i < pts.length; i++) {
+    const hit = segmentHit(
+      blade.x1,
+      blade.y1,
+      blade.x2,
+      blade.y2,
+      pts[i - 1].x,
+      pts[i - 1].y,
+      pts[i].x,
+      pts[i].y,
+      CURVE_CUT,
+    );
+    if (hit) return hit;
+  }
+  return null;
 }
 
 function drawAsta() {
