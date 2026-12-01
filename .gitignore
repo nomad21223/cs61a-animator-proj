@@ -1,0 +1,3 @@
+# Gleam recreates this as an absolute symlink on every build. GitHub Pages
+# fails the Jekyll publish when that link is in the tree.
+build/dev/javascript/lustre/priv

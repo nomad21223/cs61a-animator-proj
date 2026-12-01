@@ -11,7 +11,7 @@
 import errors.{type EvalError, TypeError}
 import evaluator.{
   type Bindings, type GlobalFrame, type Value, Builtin, VBool, VData, VFunc,
-  VInt, VList, apply,
+  VInt, VList, VString, apply,
 }
 import gleam/dict
 import gleam/float
@@ -253,6 +253,7 @@ fn value_equal(a: Value, b: Value) -> Result(Bool, EvalError) {
   limits.charge(1)
   case a, b {
     VInt(x), VInt(y) -> Ok(x == y)
+    VString(x), VString(y) -> Ok(x == y)
     VBool(x), VBool(y) -> Ok(x == y)
     VList(xs), VList(ys) -> value_equal_lists(xs, ys)
     VData(t1, xs), VData(t2, ys) ->

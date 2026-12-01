@@ -131,10 +131,16 @@ function functions() {
           ),
           listPrepend(
             new RefEntry(
-              "Path(shape, start: Int, end: Int, thickness: Int)",
-              "draws a shape between times `start` and `end`, in 1/10 s (end <= start draws it instantly)",
+              "ColorLine(start: Point, end: Point, color: String)",
+              "a straight line stroked in color, such as \"#e10600\"",
             ),
-            $List$Empty$const,
+            listPrepend(
+              new RefEntry(
+                "Path(shape, start: Int, end: Int, thickness: Int)",
+                "draws a shape between times `start` and `end`, in 1/10 s (end <= start draws it instantly). A negative thickness shows that line only from start through end, then removes it",
+              ),
+              $List$Empty$const,
+            ),
           ),
         ),
       ),
@@ -202,7 +208,7 @@ export function view_panel(on_collapse) {
                   listPrepend($event.on_click(on_collapse), $List$Empty$const),
                 ),
               ),
-              listPrepend($html.text("⟨"), $List$Empty$const),
+              listPrepend($html.text("Hide"), $List$Empty$const),
             ),
             $List$Empty$const,
           ),

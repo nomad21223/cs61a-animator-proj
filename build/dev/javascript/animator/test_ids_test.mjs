@@ -4,7 +4,7 @@ import * as $simulate from "../lustre/lustre/dev/simulate.mjs";
 import * as $app from "./app.mjs";
 import { Ok, makeError } from "./gleam.mjs";
 
-const FILEPATH = "test\\test_ids_test.gleam";
+const FILEPATH = "test/test_ids_test.gleam";
 
 function assert_rendered(selector, message) {
   let sim = $simulate.start(

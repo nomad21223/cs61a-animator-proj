@@ -7,7 +7,7 @@ import * as $result from "../gleam_stdlib/gleam/result.mjs";
 import * as $errors from "./errors.mjs";
 import { TypeError } from "./errors.mjs";
 import * as $evaluator from "./evaluator.mjs";
-import { Builtin, VBool, VData, VFunc, VInt, VList, apply } from "./evaluator.mjs";
+import { Builtin, VBool, VData, VFunc, VInt, VList, VString, apply } from "./evaluator.mjs";
 import {
   Ok,
   Error,
@@ -366,6 +366,10 @@ function value_equal(a, b) {
     let y = b[0];
     return new Ok(x === y);
   } else if (a instanceof VInt && b instanceof VInt) {
+    let x = a[0];
+    let y = b[0];
+    return new Ok(x === y);
+  } else if (a instanceof VString && b instanceof VString) {
     let x = a[0];
     let y = b[0];
     return new Ok(x === y);

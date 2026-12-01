@@ -19,7 +19,7 @@ import { Attribute } from "../../lustre/vdom/vattr.mjs";
 import * as $vnode from "../../lustre/vdom/vnode.mjs";
 import { Element, Fragment, Map, Memo, Text, UnsafeInnerHtml } from "../../lustre/vdom/vnode.mjs";
 
-const FILEPATH = "src\\lustre\\dev\\query.gleam";
+const FILEPATH = "src/lustre/dev/query.gleam";
 
 class FindElement extends $CustomType {
   constructor(matching) {

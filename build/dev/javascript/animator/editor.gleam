@@ -38,7 +38,7 @@ pub fn view_panel(on_collapse: msg) -> Element(msg) {
           attr.attribute("title", "Hide code"),
           event.on_click(on_collapse),
         ],
-        [html.text("⟨")],
+        [html.text("Hide")],
       ),
     ]),
     // The editor fills this wrapper.
@@ -81,8 +81,12 @@ fn functions() -> List(RefEntry) {
     ),
     RefEntry("Line(start: Point, end: Point)", "a straight-line shape"),
     RefEntry(
+      "ColorLine(start: Point, end: Point, color: String)",
+      "a straight line stroked in color, such as \"#e10600\"",
+    ),
+    RefEntry(
       "Path(shape, start: Int, end: Int, thickness: Int)",
-      "draws a shape between times `start` and `end`, in 1/10 s (end <= start draws it instantly)",
+      "draws a shape between times `start` and `end`, in 1/10 s (end <= start draws it instantly). A negative thickness shows that line only from start through end, then removes it",
     ),
   ]
 }

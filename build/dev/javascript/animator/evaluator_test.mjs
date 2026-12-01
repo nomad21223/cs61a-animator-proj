@@ -29,7 +29,7 @@ import * as $limits from "./limits.mjs";
 import * as $mutable_dict from "./mutable_dict.mjs";
 import * as $parser from "./parser.mjs";
 
-const FILEPATH = "test\\evaluator_test.gleam";
+const FILEPATH = "test/evaluator_test.gleam";
 
 export function main() {
   return $gleeunit.main();

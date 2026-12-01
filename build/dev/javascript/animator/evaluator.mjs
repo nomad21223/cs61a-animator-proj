@@ -39,6 +39,16 @@ export const Value$VInt = ($0) => new VInt($0);
 export const Value$isVInt = (value) => value instanceof VInt;
 export const Value$VInt$0 = (value) => value[0];
 
+export class VString extends $CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+export const Value$VString = ($0) => new VString($0);
+export const Value$isVString = (value) => value instanceof VString;
+export const Value$VString$0 = (value) => value[0];
+
 export class VList extends $CustomType {
   constructor($0) {
     super();
@@ -168,6 +178,16 @@ export class LiteralInt extends $CustomType {
 export const Expr$LiteralInt = ($0) => new LiteralInt($0);
 export const Expr$isLiteralInt = (value) => value instanceof LiteralInt;
 export const Expr$LiteralInt$0 = (value) => value[0];
+
+export class LiteralString extends $CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+export const Expr$LiteralString = ($0) => new LiteralString($0);
+export const Expr$isLiteralString = (value) => value instanceof LiteralString;
+export const Expr$LiteralString$0 = (value) => value[0];
 
 export class LiteralList extends $CustomType {
   constructor(elems, rest) {
@@ -338,16 +358,25 @@ export const constructors = /* @__PURE__ */ listPrepend(
     ],
     listPrepend(
       [
-        "Path",
+        "ColorLine",
         /* @__PURE__ */ listPrepend(
-          "shape",
-          listPrepend(
-            "start",
-            listPrepend("end", listPrepend("thickness", $List$Empty$const)),
-          ),
+          "start",
+          listPrepend("end", listPrepend("color", $List$Empty$const)),
         ),
       ],
-      $List$Empty$const,
+      listPrepend(
+        [
+          "Path",
+          /* @__PURE__ */ listPrepend(
+            "shape",
+            listPrepend(
+              "start",
+              listPrepend("end", listPrepend("thickness", $List$Empty$const)),
+            ),
+          ),
+        ],
+        $List$Empty$const,
+      ),
     ),
   ),
 );
@@ -358,7 +387,9 @@ export const constructors = /* @__PURE__ */ listPrepend(
  * @ignore
  */
 function describe(v) {
-  if (v instanceof VList) {
+  if (v instanceof VString) {
+    return "a string";
+  } else if (v instanceof VList) {
     return "a list";
   } else if (v instanceof VData) {
     let tag = v.tag;
@@ -668,6 +699,9 @@ function eval$(loop$expr, loop$env) {
     } else if (expr instanceof LiteralInt) {
       let n = expr[0];
       return new Ok(new VInt(n));
+    } else if (expr instanceof LiteralString) {
+      let s = expr[0];
+      return new Ok(new VString(s));
     } else if (expr instanceof LiteralList) {
       let elems = expr.elems;
       let rest = expr.rest;

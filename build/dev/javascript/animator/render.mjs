@@ -10,7 +10,7 @@ import {
   CustomType as $CustomType,
 } from "./gleam.mjs";
 import * as $shape from "./shape.mjs";
-import { Line } from "./shape.mjs";
+import { ColorLine, Line } from "./shape.mjs";
 
 export { reset_clock, set_drawing, set_speed };
 
@@ -40,13 +40,26 @@ export const RenderPath$RenderPath$4 = (value) => value.end;
 
 export function render_path(path, color) {
   let $ = path.shape;
-  let a = $.start;
-  let b = $.end;
-  return new RenderPath(
-    listPrepend(a, listPrepend(b, $List$Empty$const)),
-    path.thickness,
-    color,
-    path.start,
-    path.end,
-  );
+  if ($ instanceof Line) {
+    let a = $.start;
+    let b = $.end;
+    return new RenderPath(
+      listPrepend(a, listPrepend(b, $List$Empty$const)),
+      path.thickness,
+      color,
+      path.start,
+      path.end,
+    );
+  } else {
+    let a = $.start;
+    let b = $.end;
+    let stroke = $.color;
+    return new RenderPath(
+      listPrepend(a, listPrepend(b, $List$Empty$const)),
+      path.thickness,
+      stroke,
+      path.start,
+      path.end,
+    );
+  }
 }
