@@ -398,8 +398,6 @@ fn asta(
     red(x, y, z, dir * 10, -78, dir * 8, -52, t0, t1, 4),
     red(x, y, z, dir * 8, -52, 0 - dir * 10, -54, t0, t1, 4),
     red(x, y, z, 0 - dir * 10, -54, 0 - dir * 10, -78, t0, t1, 4),
-    red(x, y, z, 0, -76, 0 - dir * 20, -66, t0, t1, 4),
-    red(x, y, z, 0 - dir * 6, -72, 0 - dir * 26, -58, t0, t1, 3),
     horn_of(x, y, z, dir, horn, t0, t1),
     eye_of(x, y, z, dir, horn, t0, t1),
     red(x, y, z, 0, -52, 0, 6, t0, t1, 7),
@@ -440,19 +438,12 @@ fn eye_of(x: Int, y: Int, z: Int, dir: Int, horn: Int, t0: Int, t1: Int) -> List
 fn wing_of(x: Int, y: Int, z: Int, dir: Int, wing: Int, t0: Int, t1: Int) -> List(Path) {
   case wing > 0 {
     True -> {
-      let span = 40 + wing / 2
-      let rise = 16 + wing / 5
-      let mid = span * 3 / 5
-      let bow = 0 - rise - 18
-      let tipy = 0 - rise
-      let foot = span - 10
-      let belly = span / 3
+      let span = 62 + wing / 4
+      let tip = 0 - 58 - wing / 6
       list.flatten([
-        red(x, y, z, 0 - dir * 8, -8, 0 - dir * mid, bow, t0, t1, 8),
-        red(x, y, z, 0 - dir * mid, bow, 0 - dir * span, tipy, t0, t1, 8),
-        red(x, y, z, 0 - dir * span, tipy, 0 - dir * foot, rise / 3, t0, t1, 7),
-        red(x, y, z, 0 - dir * foot, rise / 3, 0 - dir * belly, rise + 6, t0, t1, 7),
-        red(x, y, z, 0 - dir * belly, rise + 6, 0 - dir * 10, 10, t0, t1, 7),
+        red(x, y, z, 0 - dir * 6, -12, 0 - dir * span, tip, t0, t1, 4),
+        red(x, y, z, 0 - dir * span, tip, 0 - dir * { span - 6 }, 22, t0, t1, 3),
+        red(x, y, z, 0 - dir * { span - 6 }, 22, 0 - dir * 8, 6, t0, t1, 3),
       ])
     }
     False -> []
