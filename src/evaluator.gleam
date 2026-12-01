@@ -16,6 +16,7 @@ import mutable_dict.{type MutableDict}
 pub type Value {
   VBool(Bool)
   VInt(Int)
+  VString(String)
   VList(List(Value))
   // A record (e.g., a Point or Line). The tag indicates its type.
   VData(tag: String, fields: List(Value))
@@ -30,6 +31,7 @@ pub type Constructor =
 pub const constructors: List(Constructor) = [
   #("Point", ["x", "y"]),
   #("Line", ["start", "end"]),
+  #("ColorLine", ["start", "end", "color"]),
   #("Path", ["shape", "start", "end", "thickness"]),
 ]
 
@@ -66,6 +68,7 @@ pub type Expr {
   Var(String)
   LiteralBool(Bool)
   LiteralInt(Int)
+  LiteralString(String)
   // [a, b, ..rest] where the optional rest must evaluate to a list.
   LiteralList(elems: List(Expr), rest: Option(Expr))
   // f(x, y) where the fn_expr must evaluate to a function.
@@ -105,6 +108,7 @@ fn eval(expr: Expr, env: Env) -> Result(Value, EvalError) {
     Var(name) -> lookup(env, name)
     LiteralBool(b) -> Ok(VBool(b))
     LiteralInt(n) -> Ok(VInt(n))
+    LiteralString(s) -> Ok(VString(s))
     LiteralList(elems, rest) -> eval_list(elems, rest, env)
     Call(fn_expr, operands) -> {
       // YOUR CODE HERE (replace the code below)
@@ -356,6 +360,7 @@ fn wrong_num_args(function_name: String, wanted: Int, got: Int) -> EvalError {
 /// A short description for error messages that omits list or record contents.
 fn describe(v: Value) -> String {
   case v {
+    VString(_) -> "a string"
     VList(_) -> "a list"
     VData(tag, _) -> "a " <> tag <> " record"
     VFunc(f) -> "the function " <> f.name
