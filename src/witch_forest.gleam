@@ -4,7 +4,8 @@
 //// z is farther away, so that figure is smaller and sits higher on the ground
 //// plane. The first five seconds are ground only, under the title card. Five
 //// poses fill each three-second move. In the sky Asta and Ladros swap sides and
-//// swap back, and the fight keeps running past thirty seconds after the card.
+//// swap back. The last shot is the cut through Ladros and the held pose: wing
+//// high, sword out, Ladros small behind him over the trees.
 
 pub const source =
   "fn draw(shape_slider: Int) -> List(Path) {
@@ -80,8 +81,71 @@ fn finish(horn: Int, wing: Int, w: Int) -> List(Path) {
     glide(-58, -16, 8, -36, 16, 6, 1, 2, 210, 8, 44, 176, 36, 34, -1, 5, 0, horn, wing, 502),
     dark(-20, 0, 10, 160, 20, 32, 508, w + 8),
     burst(170, 30, 34, 518),
-    glide(-36, 16, 6, -115, 136, 14, 1, 0, 176, 36, 34, 190, 114, 44, -1, 0, 1, horn, wing, 532),
-    beat(-115, 136, 14, 1, 0, 190, 114, 44, -1, 0, 1, horn, wing, 562, 620),
+    glide(-36, 16, 6, 8, -24, 10, 1, 8, 176, 36, 34, 168, -70, 64, -1, 7, 1, horn, wing, 532),
+    cleave(550),
+    poster(horn, wing, 562, 640),
+  ])
+}
+
+fn cleave(t: Int) -> List(Path) {
+  ray(24, -10, 14, 188, -62, 60, \"#ff1a1a\", \"#14080c\", t, t + 16, 16)
+}
+
+fn poster(horn: Int, wing: Int, t0: Int, t1: Int) -> List(Path) {
+  list.flatten([
+    hill(t0, t1),
+    ladros(168, -96, 78, -1, 7, 1, t0, t1),
+    gold(168, -96, 78, -36, -20, -92, -78, 1, t0, t1, 6),
+    ink(cam(168, -96, 78, -44, -6), cam(168, -96, 78, 52, 18), \"#ff1a1a\", \"#14080c\", t0, t1, 12, 7),
+    hero(horn, wing, t0, t1),
+  ])
+}
+
+fn hill(t0: Int, t1: Int) -> List(Path) {
+  list.flatten([
+    ink(cam(-190, 150, 18, 0, 0), cam(150, 70, 78, 0, 0), \"#145228\", \"#1f7a3a\", t0, t1, 5, 2),
+    ink(cam(-150, 190, 12, 0, 0), cam(210, 100, 64, 0, 0), \"#0e3d1c\", \"#186b32\", t0, t1, 5, 2),
+    ink(cam(-80, 210, 8, 0, 0), cam(250, 130, 52, 0, 0), \"#145228\", \"#228844\", t0, t1, 4, 2),
+  ])
+}
+
+fn hero(horn: Int, wing: Int, t0: Int, t1: Int) -> List(Path) {
+  let x = 0 - 78
+  let y = 22
+  let z = 6
+  list.flatten([
+    red(x, y, z, -64, -86, -36, -76, t0, t1, 4),
+    red(x, y, z, -36, -76, -32, -50, t0, t1, 4),
+    red(x, y, z, -32, -50, -66, -56, t0, t1, 4),
+    red(x, y, z, -66, -56, -64, -86, t0, t1, 4),
+    red(x, y, z, -48, -68, -38, -66, t0, t1, 3),
+    red(x, y, z, -46, -82, 0 - 72 - horn / 4, 0 - 118 - horn / 3, t0, t1, 5),
+    red(x, y, z, 0 - 72 - horn / 4, 0 - 118 - horn / 3, 0 - 40 - horn / 5, 0 - 150 - horn / 2, t0, t1, 5),
+    red(x, y, z, -38, -48, 10, 6, t0, t1, 7),
+    red(x, y, z, -24, -34, 22, -6, t0, t1, 4),
+    red(x, y, z, 6, 4, 30, 38, t0, t1, 5),
+    red(x, y, z, 30, 38, 16, 82, t0, t1, 5),
+    red(x, y, z, 10, 14, -6, 50, t0, t1, 5),
+    red(x, y, z, -6, 50, -22, 88, t0, t1, 5),
+    red(x, y, z, -20, -26, -60, 8, t0, t1, 5),
+    red(x, y, z, -60, 8, -90, 38, t0, t1, 4),
+    red(x, y, z, -90, 38, -102, 28, t0, t1, 3),
+    red(x, y, z, -90, 38, -104, 46, t0, t1, 3),
+    red(x, y, z, 2, -6, 40, 16, t0, t1, 6),
+    red(x, y, z, 40, 16, 62, 28, t0, t1, 5),
+    blade(x, y, z, 1, 62, 22, 200, 86, t0, t1),
+    sweep(x, y, z, wing, t0, t1),
+  ])
+}
+
+fn sweep(x: Int, y: Int, z: Int, wing: Int, t0: Int, t1: Int) -> List(Path) {
+  let span = 96 + wing / 3
+  let tip = 0 - 150 - wing / 4
+  list.flatten([
+    red(x, y, z, -12, -18, 0 - span / 2, tip / 2, t0, t1, 5),
+    red(x, y, z, 0 - span / 2, tip / 2, 0 - span, tip, t0, t1, 5),
+    red(x, y, z, 0 - span, tip, 0 - span + 18, -20, t0, t1, 4),
+    red(x, y, z, 0 - span + 18, -20, -6, 14, t0, t1, 4),
   ])
 }
 
@@ -408,7 +472,10 @@ fn asta(
     red(x, y, z, 0 - dir * 16, 36, 0 - dir * 22, 74, t0, t1, 5),
     red(x, y, z, 0, 6, dir * 14, 40, t0, t1, 5),
     red(x, y, z, dir * 14, 40, dir * 18, 72, t0, t1, 5),
-    wing_of(x, y, z, dir, wing, t0, t1),
+    case pose == 8 {
+      True -> crest(x, y, z, dir, wing, t0, t1)
+      False -> wing_of(x, y, z, dir, wing, t0, t1)
+    },
     red(x, y, z, 0, -34, 0 - dir * 30, -4, t0, t1, 6),
     sword_of(x, y, z, dir, pose, t0, t1),
   ])
@@ -451,7 +518,12 @@ fn wing_of(x: Int, y: Int, z: Int, dir: Int, wing: Int, t0: Int, t1: Int) -> Lis
 }
 
 fn sword_of(x: Int, y: Int, z: Int, dir: Int, pose: Int, t0: Int, t1: Int) -> List(Path) {
-  case pose == 6 {
+  case pose == 8 {
+    True -> list.flatten([
+      red(x, y, z, 0, -20, dir * 36, 8, t0, t1, 6),
+      blade(x, y, z, dir, 36, 6, 150, 52, t0, t1),
+    ])
+    False -> case pose == 6 {
     True -> list.flatten([
       red(x, y, z, 0, -28, dir * 72, -8, t0, t1, 5),
       wedge(x, y, z, dir, 72, -8, 128, -20, t0, t1),
@@ -480,6 +552,43 @@ fn sword_of(x: Int, y: Int, z: Int, dir: Int, pose: Int, t0: Int, t1: Int) -> Li
       }
     }
   }
+  }
+}
+
+fn crest(x: Int, y: Int, z: Int, dir: Int, wing: Int, t0: Int, t1: Int) -> List(Path) {
+  case wing > 0 {
+    True -> {
+      let span = 78 + wing / 4
+      let tip = 0 - 100 - wing / 5
+      list.flatten([
+        red(x, y, z, 0 - dir * 8, -16, 0 - dir * { span / 2 }, tip / 2, t0, t1, 4),
+        red(x, y, z, 0 - dir * { span / 2 }, tip / 2, 0 - dir * span, tip, t0, t1, 4),
+        red(x, y, z, 0 - dir * span, tip, 0 - dir * { span - 10 }, -8, t0, t1, 3),
+        red(x, y, z, 0 - dir * { span - 10 }, -8, 0 - dir * 6, 10, t0, t1, 3),
+      ])
+    }
+    False -> []
+  }
+}
+
+fn blade(
+  x: Int,
+  y: Int,
+  z: Int,
+  dir: Int,
+  hx: Int,
+  hy: Int,
+  tx: Int,
+  ty: Int,
+  t0: Int,
+  t1: Int,
+) -> List(Path) {
+  list.flatten([
+    red(x, y, z, dir * hx, hy - 16, dir * hx, hy + 18, t0, t1, 6),
+    red(x, y, z, dir * hx, hy - 12, dir * tx, ty - 10, t0, t1, 8),
+    red(x, y, z, dir * hx, hy + 14, dir * tx, ty + 22, t0, t1, 8),
+    red(x, y, z, dir * tx, ty - 10, dir * tx, ty + 22, t0, t1, 6),
+  ])
 }
 
 fn wedge(

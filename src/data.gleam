@@ -65,12 +65,12 @@ pub fn load() -> Library {
 
 // A saved witch_forest from an older example is replaced by the current one.
 // Other drawings are left as they were saved. The current example is the one
-// whose wing uses `62 + wing / 4`.
+// that ends on the held cut, `fn poster`.
 fn refresh_examples(library: Library) -> Library {
   Library(
     ..library,
     drawings: list.map(library.drawings, fn(drawing) {
-      let current = string.contains(drawing.source, "62 + wing / 4")
+      let current = string.contains(drawing.source, "fn poster(")
       case drawing.name == "witch_forest" && !current {
         True ->
           case list.key_find(examples.all, "witch_forest") {
