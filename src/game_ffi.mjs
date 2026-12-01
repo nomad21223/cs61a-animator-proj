@@ -1,5 +1,6 @@
 // Flat 2D fight. W and S move up and down, A and D move left and right.
-// Ladros chases and fires straight shots, then plants and sends a homing volley.
+// Ladros chases and fires fast straight beams aimed at where Asta is standing,
+// then plants and releases a burst of curving beams all at once.
 // The loop draws straight to #game-canvas in the same 1000-unit world as the
 // drawing canvas, with no perspective: both figures stay the same size.
 
@@ -31,10 +32,10 @@ const DIM = 0.4;
 const IFRAMES = 0.62;
 const HITS_TO_WIN = 5;
 const HEARTS = 3;
-const VOLLEY = 8;
-const VOLLEY_GAP = 1.28;
+const VOLLEY = 22;
 const STRAIGHT_SPEED = 840;
 const CURVE_CUT = 22;
+const BEAM_TAIL = 120;
 
 let asta;
 let ladros;
@@ -178,9 +179,9 @@ function clamp(v, lo, hi) {
 
 function beginBarrage() {
   pattern = "barrage";
-  patternT = 11;
+  patternT = 5.2;
   volleyLeft = VOLLEY;
-  volleyCd = 0.8;
+  volleyCd = 0;
   strafe = Math.random() < 0.5 ? -1 : 1;
 }
 
@@ -220,48 +221,51 @@ function hurtLadros() {
 }
 
 function fireStraight() {
-  const dx = asta.x - ladros.x + asta.vx * 0.16;
-  const dy = asta.y - ladros.y + asta.vy * 0.16;
+  const dx = asta.x - ladros.x;
+  const dy = asta.y - ladros.y;
   shots.push({
     x: ladros.x,
     y: ladros.y,
     ang: Math.atan2(dy, dx),
-    speed: 0,
-    phase: "tele",
+    speed: STRAIGHT_SPEED,
+    phase: "fly",
     t: 0,
     kind: "straight",
-    life: 1.6,
+    life: 1.4,
   });
   attackCd = 0.72 + Math.random() * 0.28;
 }
 
-function fireHoming() {
-  const ang = Math.atan2(asta.y - ladros.y, asta.x - ladros.x) + (Math.random() - 0.5) * 1.6;
-  const x = ladros.x;
-  const y = ladros.y;
-  shots.push({
-    x,
-    y,
-    ang,
-    speed: 175,
-    phase: "fly",
-    t: 0,
-    kind: "homing",
-    life: 4.5,
-    path: [{ x, y }],
-  });
-  volleyLeft -= 1;
-  volleyCd = VOLLEY_GAP;
+function fireCurveBurst() {
+  const n = volleyLeft;
+  const base = Math.atan2(asta.y - ladros.y, asta.x - ladros.x);
+  const spread = Math.PI;
+  for (let i = 0; i < n; i++) {
+    const t = n === 1 ? 0.5 : i / (n - 1);
+    const ang = base + (t - 0.5) * spread;
+    const x = ladros.x;
+    const y = ladros.y;
+    shots.push({
+      x,
+      y,
+      ang,
+      speed: 175,
+      phase: "fly",
+      t: 0,
+      kind: "homing",
+      life: 4.5,
+      path: [{ x, y }],
+    });
+  }
+  volleyLeft = 0;
+  volleyCd = 0;
 }
 
 function moveLadros(dt) {
   if (pattern === "barrage") {
     ladros.vx = damp(ladros.vx, 0, dt, 4);
     ladros.vy = damp(ladros.vy, 0, dt, 4);
-    if (ladros.dim <= 0 && volleyLeft > 0) {
-      volleyCd -= dt;
-      if (volleyCd <= 0) fireHoming();
-    }
+    if (ladros.dim <= 0 && volleyLeft > 0) fireCurveBurst();
   } else {
     const face = Math.atan2(asta.y - ladros.y, asta.x - ladros.x);
     const dist = Math.hypot(asta.x - ladros.x, asta.y - ladros.y);
@@ -630,8 +634,15 @@ function drawShots() {
     if (s.kind === "homing" && s.path && s.path.length) {
       drawCurve(s.path, s.x, s.y, "#ff4a1a", "#ffd0a0", 7);
     } else {
-      const tail = 36;
-      bolt(s.x - Math.cos(s.ang) * tail, s.y - Math.sin(s.ang) * tail, s.x, s.y, "#c46a10", "#ffd27a", 7);
+      bolt(
+        s.x - Math.cos(s.ang) * BEAM_TAIL,
+        s.y - Math.sin(s.ang) * BEAM_TAIL,
+        s.x,
+        s.y,
+        "#c46a10",
+        "#ffd27a",
+        8,
+      );
     }
   }
 }
