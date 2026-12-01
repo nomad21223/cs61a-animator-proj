@@ -134,15 +134,18 @@ function render() {
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   for (const p of drawing.paths) {
-    // Each path is revealed by a parameter u ∈ [0, 1] that advances at a steady
-    // rate. A path is complete once u reaches 1.
-    const u = penU(p);
-    // `u` clamps to 0 both before a path starts and at the very instant it
-    // does, so it can't tell "not yet" from "just begun". Gate on the start
-    // time instead, so a just-begun path is shown at rest at u = 0
-    // rather than staying hidden until the clock advances.
-    if (clock >= p.start) {
-      drawUpToU(p, u);
+    // A negative thickness is a pose. It is drawn complete while the clock is
+    // between start and end, then removed, so a figure can change position.
+    // A positive thickness keeps the reveal: the line grows from start to end
+    // and stays once it is finished.
+    if (p.thickness < 0) {
+      if (clock >= p.start && clock <= p.end) drawUpToU(p, 1, -p.thickness);
+    } else if (clock >= p.start) {
+      // `penU` clamps to 0 both before a path starts and at the very instant
+      // it does, so it can't tell "not yet" from "just begun". Gate on the
+      // start time instead, so a just-begun path is shown at rest at u = 0
+      // rather than staying hidden until the clock advances.
+      drawUpToU(p, penU(p), p.thickness);
     }
   }
 }
@@ -164,7 +167,7 @@ function clamp(x, lo, hi) {
 
 // Stroke the first `u` fraction of a path's polyline, interpolating the final
 // partial segment so the curve reveals smoothly rather than a vertex at a time.
-function drawUpToU(p, u) {
+function drawUpToU(p, u, width) {
   const pts = p.pts;
   const count = pts.length / 2;
   if (count < 2) return;
@@ -182,7 +185,7 @@ function drawUpToU(p, u) {
     const by = pts[2 * k + 3];
     ctx.lineTo(ax + (bx - ax) * frac, ay + (by - ay) * frac);
   }
-  ctx.lineWidth = p.thickness;
+  ctx.lineWidth = width;
   ctx.strokeStyle = p.color;
   ctx.stroke();
 }

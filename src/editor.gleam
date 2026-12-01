@@ -86,7 +86,7 @@ fn functions() -> List(RefEntry) {
     ),
     RefEntry(
       "Path(shape, start: Int, end: Int, thickness: Int)",
-      "draws a shape between times `start` and `end`, in 1/10 s (end <= start draws it instantly)",
+      "draws a shape between times `start` and `end`, in 1/10 s (end <= start draws it instantly). A negative thickness shows that line only from start through end, then removes it",
     ),
   ]
 }
