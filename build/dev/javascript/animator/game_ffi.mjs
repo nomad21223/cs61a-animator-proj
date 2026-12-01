@@ -40,6 +40,27 @@ const CURVE_LIFE = 3.0;
 const BARRAGE_TIME = 3.5;
 const CURVE_CUT = 22;
 const BEAM_TAIL = 120;
+// Straight bolt() edge is width 8 plus 5. Curved drawCurve() edge is width 7 plus 8.
+const STRAIGHT_BEAM_HALF = (8 + 5) / 2;
+const CURVE_BEAM_HALF = (7 + 8) / 2;
+// Asta's visible ink in local space, before SCALE and facing. The sword stroke
+// (hilt to tip, and the swing flash) is left out so a beam on the blade alone misses.
+const BODY_INK = [
+  [-8, -78, 10, -78, 3],
+  [10, -78, 8, -54, 3],
+  [8, -54, -10, -56, 3],
+  [-10, -56, -8, -78, 3],
+  [8, -72, 28, -108, 3.5],
+  [2, -66, 12, -66, 2.4, true],
+  [0, -52, 0, 8, 5],
+  [0, 8, -12, 36, 3.5],
+  [-12, 36, -16, 72, 3.5],
+  [0, 8, 12, 40, 3.5],
+  [12, 40, 16, 74, 3.5],
+  [-6, -10, -58, -62, 3],
+  [-58, -62, -70, -8, 2.5],
+  [-70, -8, -8, 8, 2.5],
+];
 
 let asta;
 let ladros;
@@ -319,6 +340,11 @@ function updateShots(dt) {
       const last = s.path[s.path.length - 1];
       if (Math.hypot(s.x - last.x, s.y - last.y) > 4) s.path.push({ x: s.x, y: s.y });
     }
+    if (beamHitsBody(s)) {
+      hurtAsta();
+      continue;
+    }
+    if (s.x < -480 || s.x > 480 || s.y < -480 || s.y > 480) continue;
     if (s.kind === "homing") {
       const cut = swordCutsCurve(s);
       if (cut) {
@@ -326,14 +352,9 @@ function updateShots(dt) {
         continue;
       }
     }
-    if (s.x < -480 || s.x > 480 || s.y < -480 || s.y > 480) continue;
     const near = Math.hypot(s.x - asta.x, s.y - asta.y);
     if (swingT > 0 && near < 40) {
       sparks.push({ x: s.x, y: s.y, life: 0.14, kind: "block" });
-      continue;
-    }
-    if (near < 18) {
-      hurtAsta();
       continue;
     }
     keep.push(s);
@@ -542,6 +563,70 @@ function segmentHit(ax, ay, bx, by, cx, cy, dx, dy, reach) {
   const qy = ay + d1y * s;
   if (Math.hypot(px - qx, py - qy) > reach) return null;
   return { x: px, y: py };
+}
+
+function inkHalf(width, raw) {
+  const line = raw ? width * 2.15 : (width + 2.4) * 2.15;
+  return line / 2;
+}
+
+function beamHalf(kind) {
+  return kind === "homing" ? CURVE_BEAM_HALF : STRAIGHT_BEAM_HALF;
+}
+
+function bodyWorld() {
+  const dir = swordEnds().dir;
+  const x = asta.x;
+  const y = asta.y;
+  return BODY_INK.map((part) => {
+    const [x1, y1, x2, y2, w, raw] = part;
+    return {
+      x1: x + dir * x1 * SCALE,
+      y1: y + y1 * SCALE,
+      x2: x + dir * x2 * SCALE,
+      y2: y + y2 * SCALE,
+      half: inkHalf(w, raw),
+    };
+  });
+}
+
+function beamPieces(s) {
+  if (s.kind === "homing" && s.path && s.path.length) {
+    const pts = s.path.slice();
+    const last = pts[pts.length - 1];
+    if (last.x !== s.x || last.y !== s.y) pts.push({ x: s.x, y: s.y });
+    if (pts.length === 1) return [[pts[0].x, pts[0].y, pts[0].x, pts[0].y]];
+    const pieces = [];
+    for (let i = 1; i < pts.length; i++) {
+      pieces.push([pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y]);
+    }
+    return pieces;
+  }
+  const c = Math.cos(s.ang);
+  const sn = Math.sin(s.ang);
+  return [[s.x - c * BEAM_TAIL, s.y - sn * BEAM_TAIL, s.x, s.y]];
+}
+
+function beamHitsBody(s) {
+  const reachExtra = beamHalf(s.kind);
+  const body = bodyWorld();
+  for (const piece of beamPieces(s)) {
+    for (const part of body) {
+      const hit = segmentHit(
+        piece[0],
+        piece[1],
+        piece[2],
+        piece[3],
+        part.x1,
+        part.y1,
+        part.x2,
+        part.y2,
+        part.half + reachExtra,
+      );
+      if (hit) return true;
+    }
+  }
+  return false;
 }
 
 function swordCutsCurve(s) {
