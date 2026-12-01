@@ -1,92 +1,84 @@
 //// Asta's first transformation, the aerial fight with Ladros, drawn in perspective.
 ////
 //// The canvas is flat. cam projects a world point (x, y, z) onto it: a larger
-//// z is farther away, so that figure is smaller. A negative thickness is a
-//// pose, on screen only from its start time through its end time. Asta stays
-//// on the left and Ladros on the right, and the beams cross the gap between them.
+//// z is farther away, so that figure is smaller and sits higher on the ground
+//// plane. Five poses fill each three-second move, and the whole fight runs
+//// past thirty seconds. Asta stays on the left and Ladros on the right.
 
 pub const source = "fn draw(shape_slider: Int) -> List(Path) {
   let horn = 18 + shape_slider * 36 / 100
   let wing = 24 + shape_slider * 70 / 100
   let w = 6 + shape_slider / 8
   list.flatten([
-    forest(),
-    wither(),
+    floor(),
     rise(horn, wing, w),
-    duel(horn, wing, w),
+    chase(horn, wing, w),
+    clash(horn, wing, w),
     dragon(horn, wing, w),
-    meteor(horn, wing, w),
+    finish(horn, wing, w),
   ])
 }
 
-fn forest() -> List(Path) {
+fn floor() -> List(Path) {
   list.flatten([
-    still(Point(-480, 330), Point(480, 330), \"#4a3524\", \"#6b4a2e\", 16, 7),
-    trunk(Point(-450, 330), Point(-450, -80)),
-    trunk(Point(450, 330), Point(450, -20)),
-    trunk(Point(-310, 330), Point(-310, 160)),
-    trunk(Point(330, 330), Point(330, 140)),
-    grass(Point(-380, 330)),
-    grass(Point(-140, 330)),
-    grass(Point(120, 330)),
-    grass(Point(370, 330)),
+    rail(10),
+    rail(36),
+    rail(70),
+    rail(110),
+    still(cam(-280, 210, 10, 0, 0), cam(-90, 210, 110, 0, 0), \"#3a2a1c\", \"#5a4030\", 4, 2),
+    still(cam(280, 210, 10, 0, 0), cam(90, 210, 110, 0, 0), \"#3a2a1c\", \"#5a4030\", 4, 2),
   ])
 }
 
-fn trunk(a: Point, b: Point) -> List(Path) {
-  still(a, b, \"#1a3a28\", \"#2f6b45\", 16, 7)
-}
-
-fn grass(p: Point) -> List(Path) {
-  still(p, Point(p.x, p.y - 26), \"#2f6b45\", \"#2f6b45\", 4, 2)
-}
-
-fn wither() -> List(Path) {
-  list.flatten([
-    risen(Point(-330, 330), Point(-330, 302), \"#1a140c\", \"#1a140c\", 10, 4, 2),
-    risen(Point(-278, 330), Point(-278, 294), \"#1a140c\", \"#1a140c\", 12, 4, 2),
-    risen(Point(-256, 330), Point(-256, 306), \"#1a140c\", \"#1a140c\", 14, 4, 2),
-  ])
+fn rail(z: Int) -> List(Path) {
+  still(cam(-280, 210, z, 0, 0), cam(280, 210, z, 0, 0), \"#4a3524\", \"#6b4a2e\", 5, 2)
 }
 
 fn rise(horn: Int, wing: Int, w: Int) -> List(Path) {
   list.flatten([
-    beat(-150, 90, 10, 1, 0, 170, 80, 18, -1, 2, 0, 0, 0, 0, 12),
-    bolt(140, 140, 18, -360, 70, 40, 2, w),
-    glide(-150, 80, 12, -90, 10, 16, 1, 1, 170, 70, 22, 190, -50, 60, -1, 1, 0, horn, wing, 12),
-    bolt(160, -10, 50, -140, 30, 20, 16, w),
+    beat(-120, 136, 12, 1, 0, 210, 114, 78, -1, 2, 0, 0, 0, 0, 16),
+    beat(-120, 130, 12, 1, 0, 210, 96, 82, -1, 2, 0, horn / 2, wing / 3, 16, 32),
+    bolt(180, 40, 80, -160, 70, 24, 8, w),
+    glide(-120, 130, 12, -80, 20, 16, 1, 1, 210, 96, 82, 220, -40, 90, -1, 1, 0, horn, wing, 32),
+    bolt(190, -10, 70, -140, 10, 22, 40, w),
   ])
 }
 
-fn duel(horn: Int, wing: Int, w: Int) -> List(Path) {
+fn chase(horn: Int, wing: Int, w: Int) -> List(Path) {
   list.flatten([
-    glide(-90, 10, 16, -70, -50, 14, 1, 2, 190, -50, 60, 210, -90, 46, -1, 2, 0, horn, wing, 24),
-    bolt(190, -70, 50, -40, -20, 18, 26, w),
-    bounce(-10, -30, 20, 150, -60, 42, 30, w),
-    glide(-70, -50, 14, -60, -20, 10, 1, 3, 210, -90, 46, 230, -110, 72, -1, 7, 0, horn, wing, 36),
-    dark(0, -30, 12, 170, -80, 58, 38, w + 4),
-    glide(-60, -20, 10, -80, -40, 12, 1, 4, 230, -110, 72, 200, -40, 40, -1, 4, 0, horn, wing, 48),
-    glide(-80, -40, 12, -140, 30, 16, 1, 1, 200, -40, 40, 180, 70, 30, -1, 5, 0, horn, wing, 60),
+    glide(-80, -170, 52, -90, 24, 10, 1, 6, 190, 70, 34, 180, 96, 28, -1, 2, 0, horn, wing, 62),
+    bolt(150, 110, 30, -20, -80, 40, 70, w),
+    glide(-90, 24, 10, -100, 128, 14, 1, 4, 180, 40, 28, 150, 140, 34, -1, 5, 0, horn, wing, 92),
+    glide(-100, 128, 14, -92, 124, 14, 1, 2, 150, -30, 36, 230, -90, 64, -1, 1, 0, horn, wing, 122),
+    glide(-92, 124, 14, -96, 100, 16, 1, 1, 230, -90, 64, 170, -10, 32, -1, 1, 0, horn, wing, 152),
+  ])
+}
+
+fn clash(horn: Int, wing: Int, w: Int) -> List(Path) {
+  list.flatten([
+    glide(-96, 90, 16, -155, 16, 22, 1, 5, 156, -16, 30, 110, 48, 22, -1, 2, 0, horn, wing, 182),
+    bolt(90, 30, 22, -160, 40, 20, 190, w),
+    glide(-155, 16, 22, -130, -48, 12, 1, 1, 120, 20, 24, 200, -70, 42, -1, 2, 0, horn, wing, 212),
   ])
 }
 
 fn dragon(horn: Int, wing: Int, w: Int) -> List(Path) {
   list.flatten([
-    heavy(150, 50, 28, -400, -60, 64, 72, w),
-    heavy(150, 100, 28, -400, 20, 64, 74, w),
-    maw(74),
-    glide(-140, 30, 16, -160, 0, 22, -1, 1, 180, 70, 30, 200, 40, 26, -1, 2, 0, horn, wing, 72),
-    bounce(-120, 20, 24, 130, 50, 28, 80, w),
+    heavy(190, -40, 40, -360, 20, 70, 242, w),
+    heavy(190, -10, 40, -360, 70, 70, 246, w),
+    maw(246),
+    glide(-130, -48, 12, -150, -8, 18, 1, 1, 200, -70, 42, 230, -24, 56, -1, 2, 0, horn, wing, 242),
+    glide(-150, -8, 18, -58, -16, 8, 1, 6, 230, -24, 56, 220, 4, 48, -1, 2, 0, horn, wing, 272),
   ])
 }
 
-fn meteor(horn: Int, wing: Int, w: Int) -> List(Path) {
+fn finish(horn: Int, wing: Int, w: Int) -> List(Path) {
   list.flatten([
-    glide(-160, 0, 22, -70, -30, 6, 1, 6, 200, 40, 26, 230, -20, 34, -1, 1, 0, horn, wing, 84),
-    dark(-40, -10, 10, 200, -16, 32, 86, w + 10),
-    burst(220, -8, 32, 94),
-    glide(-70, -30, 6, -150, 90, 8, 1, 0, 230, -20, 34, 170, 80, 16, -1, 0, 1, horn / 2, wing / 3, 96),
-    beat(-150, 90, 8, 1, 0, 170, 80, 16, -1, 0, 1, horn / 2, wing / 3, 108, 140),
+    glide(-58, -16, 8, -36, 16, 6, 1, 2, 210, 8, 44, 176, 36, 34, -1, 5, 0, horn, wing, 302),
+    dark(-20, 0, 10, 160, 20, 32, 308, w + 8),
+    burst(170, 30, 34, 318),
+    glide(-36, 16, 6, -115, 136, 14, 1, 0, 176, 36, 34, 190, 114, 44, -1, 0, 1, horn, wing, 332),
+    beat(-115, 136, 14, 1, 0, 190, 114, 44, -1, 0, 1, horn, wing, 362, 420),
   ])
 }
 
@@ -161,15 +153,15 @@ fn samples(
   t: Int,
   i: Int,
 ) -> List(Path) {
-  case i >= 2 {
+  case i >= 5 {
     True -> []
     False -> {
-      let ax = ax0 + { ax1 - ax0 } * i
-      let ay = ay0 + { ay1 - ay0 } * i
-      let az = az0 + { az1 - az0 } * i
-      let lx = lx0 + { lx1 - lx0 } * i
-      let ly = ly0 + { ly1 - ly0 } * i
-      let lz = lz0 + { lz1 - lz0 } * i
+      let ax = ax0 + { ax1 - ax0 } * i / 4
+      let ay = ay0 + { ay1 - ay0 } * i / 4
+      let az = az0 + { az1 - az0 } * i / 4
+      let lx = lx0 + { lx1 - lx0 } * i / 4
+      let ly = ly0 + { ly1 - ly0 } * i / 4
+      let lz = lz0 + { lz1 - lz0 } * i / 4
       let t0 = t + i * 6
       list.append(
         list.flatten([
@@ -193,26 +185,27 @@ fn trail(
   t0: Int,
 ) -> List(Path) {
   case i >= 1 {
-    True -> []
-    False -> {
-      let ax = ax0
-      let ay = ay0
-      let az = az0
-      let bx = ax1
-      let by = ay1
-      let bz = az1
-      ink(cam(ax, ay, az, 0, 0), cam(bx, by, bz, 0, 0), \"#ff2d2d\", \"#1a0a10\", t0, t0 + 8, 6, 2)
+    True -> {
+      let p = i - 1
+      let ax = ax0 + { ax1 - ax0 } * p / 4
+      let ay = ay0 + { ay1 - ay0 } * p / 4
+      let az = az0 + { az1 - az0 } * p / 4
+      let bx = ax0 + { ax1 - ax0 } * i / 4
+      let by = ay0 + { ay1 - ay0 } * i / 4
+      let bz = az0 + { az1 - az0 } * i / 4
+      ink(cam(ax, ay, az, 0, 0), cam(bx, by, bz, 0, 0), \"#ff2d2d\", \"#1a0a10\", t0, t0 + 5, 5, 2)
     }
+    False -> []
   }
 }
 
 fn cam(x: Int, y: Int, z: Int, dx: Int, dy: Int) -> Point {
-  let depth = 70 + z
+  let depth = 62 + z
   Point({ x + dx } * 160 / depth, { y + dy } * 160 / depth)
 }
 
 fn thick(z: Int, w: Int) -> Int {
-  let t = w * 160 / { 70 + z }
+  let t = w * 160 / { 62 + z }
   case t < 2 {
     True -> 2
     False -> t
