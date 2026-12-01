@@ -230,19 +230,22 @@ function fireStraight() {
 }
 
 function fireHoming() {
-  const ang = Math.atan2(asta.y - ladros.y, asta.x - ladros.x) + (Math.random() - 0.5) * 1.8;
+  const ang = Math.atan2(asta.y - ladros.y, asta.x - ladros.x) + (Math.random() - 0.5) * 1.6;
+  const x = ladros.x;
+  const y = ladros.y;
   shots.push({
-    x: ladros.x + Math.cos(ang) * 34,
-    y: ladros.y + Math.sin(ang) * 34,
+    x,
+    y,
     ang,
-    speed: 240,
+    speed: 175,
     phase: "fly",
     t: 0,
     kind: "homing",
-    life: 3.6,
+    life: 4.5,
+    path: [{ x, y }],
   });
   volleyLeft -= 1;
-  volleyCd = 0.28;
+  volleyCd = 0.32;
 }
 
 function moveLadros(dt) {
@@ -293,11 +296,15 @@ function updateShots(dt) {
       let diff = want - s.ang;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      const maxTurn = 5.2 * dt;
+      const maxTurn = 1.7 * dt;
       s.ang += clamp(diff, -maxTurn, maxTurn);
     }
     s.x += Math.cos(s.ang) * s.speed * dt;
     s.y += Math.sin(s.ang) * s.speed * dt;
+    if (s.path) {
+      const last = s.path[s.path.length - 1];
+      if (Math.hypot(s.x - last.x, s.y - last.y) > 4) s.path.push({ x: s.x, y: s.y });
+    }
     if (s.x < -480 || s.x > 480 || s.y < -480 || s.y > 480) continue;
     const near = Math.hypot(s.x - asta.x, s.y - asta.y);
     if (swingT > 0 && near < 40) {
@@ -419,6 +426,19 @@ function ink(x, y, dir, x1, y1, x2, y2, edge, fill, width) {
   stroke(x, y, dir, x1, y1, x2, y2, fill, width);
 }
 
+function drawCurve(points, hx, hy, edge, fill, width) {
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+  ctx.lineTo(hx, hy);
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = width + 8;
+  ctx.stroke();
+  ctx.strokeStyle = fill;
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
+
 function bolt(x0, y0, x1, y1, edge, fill, width) {
   ctx.beginPath();
   ctx.moveTo(x0, y0);
@@ -499,11 +519,12 @@ function drawShots() {
       bolt(s.x, s.y, x2, y2, "rgba(196,106,16," + pulse + ")", "rgba(255,210,122," + pulse * 0.65 + ")", 3);
       continue;
     }
-    const tail = 28;
-    const x0 = s.x - Math.cos(s.ang) * tail;
-    const y0 = s.y - Math.sin(s.ang) * tail;
-    if (s.kind === "homing") bolt(x0, y0, s.x, s.y, "#ff4a1a", "#ffd0a0", 5);
-    else bolt(x0, y0, s.x, s.y, "#c46a10", "#ffd27a", 7);
+    if (s.kind === "homing" && s.path && s.path.length) {
+      drawCurve(s.path, s.x, s.y, "#ff4a1a", "#ffd0a0", 7);
+    } else {
+      const tail = 36;
+      bolt(s.x - Math.cos(s.ang) * tail, s.y - Math.sin(s.ang) * tail, s.x, s.y, "#c46a10", "#ffd27a", 7);
+    }
   }
 }
 
@@ -608,5 +629,9 @@ export function tickForTest(dt, opts = {}) {
     shots: shots.length,
     homing: shots.filter((s) => s.kind === "homing").length,
     straight: shots.filter((s) => s.kind === "straight").length,
+    curve: shots.reduce((n, s) => {
+      if (!s.path || !s.path.length) return n;
+      return Math.max(n, Math.hypot(s.x - s.path[0].x, s.y - s.path[0].y));
+    }, 0),
   };
 }
