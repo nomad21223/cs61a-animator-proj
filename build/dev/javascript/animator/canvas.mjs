@@ -73,6 +73,7 @@ export function setSpeed(r) {
 // Jump the animation back to the start (empty canvas).
 export function resetClock() {
   clock = 0;
+  syncTitleCard();
 }
 
 function frame(ts) {
@@ -121,7 +122,10 @@ function findCanvas() {
 }
 
 function render() {
-  if (!findCanvas()) return;
+  if (!findCanvas()) {
+    syncTitleCard();
+    return;
+  }
   ensureSize();
   const w = canvas.width;
   const h = canvas.height;
@@ -134,17 +138,21 @@ function render() {
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   for (const p of drawing.paths) {
-    // Each path is revealed by a parameter u ∈ [0, 1] that advances at a steady
-    // rate. A path is complete once u reaches 1.
-    const u = penU(p);
-    // `u` clamps to 0 both before a path starts and at the very instant it
-    // does, so it can't tell "not yet" from "just begun". Gate on the start
-    // time instead, so a just-begun path is shown at rest at u = 0
-    // rather than staying hidden until the clock advances.
-    if (clock >= p.start) {
-      drawUpToU(p, u);
+    // A negative thickness is a pose. It is drawn complete while the clock is
+    // between start and end, then removed, so a figure can change position.
+    // A positive thickness keeps the reveal: the line grows from start to end
+    // and stays once it is finished.
+    if (p.thickness < 0) {
+      if (clock >= p.start && clock <= p.end) drawUpToU(p, 1, -p.thickness);
+    } else if (clock >= p.start) {
+      // `penU` clamps to 0 both before a path starts and at the very instant
+      // it does, so it can't tell "not yet" from "just begun". Gate on the
+      // start time instead, so a just-begun path is shown at rest at u = 0
+      // rather than staying hidden until the clock advances.
+      drawUpToU(p, penU(p), p.thickness);
     }
   }
+  syncTitleCard();
 }
 
 // How much of a path is revealed now: its parameter u ∈ [0, 1], advancing
@@ -164,7 +172,7 @@ function clamp(x, lo, hi) {
 
 // Stroke the first `u` fraction of a path's polyline, interpolating the final
 // partial segment so the curve reveals smoothly rather than a vertex at a time.
-function drawUpToU(p, u) {
+function drawUpToU(p, u, width) {
   const pts = p.pts;
   const count = pts.length / 2;
   if (count < 2) return;
@@ -182,8 +190,35 @@ function drawUpToU(p, u) {
     const by = pts[2 * k + 3];
     ctx.lineTo(ax + (bx - ax) * frac, ay + (by - ay) * frac);
   }
-  ctx.lineWidth = p.thickness;
+  ctx.lineWidth = width;
   ctx.strokeStyle = p.color;
   ctx.stroke();
+}
+
+// The Witch Forest title card is an HTML overlay, not a path. It stays up for
+// the first five seconds (clock < 50) and only while the open drawing is
+// witch_forest, which app.gleam marks on the canvas stage.
+function syncTitleCard() {
+  if (typeof document === "undefined") return;
+  const card = document.getElementById("witch-title-card");
+  if (!card) return;
+  const stage = document.querySelector(".canvas-stage");
+  const open = !!(stage && stage.dataset.witchForest === "1");
+  const show = open && clock < 50 && canvas;
+  let placed = false;
+  if (show) {
+    const rect = canvas.getBoundingClientRect();
+    placed = rect.width > 0 && rect.height > 0;
+    if (placed) {
+      card.style.left = rect.left + "px";
+      card.style.top = rect.top + "px";
+      card.style.width = rect.width + "px";
+      card.style.height = rect.height + "px";
+      const fade = clock <= 42 ? 1 : Math.max(0, (50 - clock) / 8);
+      card.style.opacity = String(fade);
+    }
+  }
+  card.classList.toggle("is-visible", show && placed);
+  card.setAttribute("aria-hidden", show && placed ? "false" : "true");
 }
 

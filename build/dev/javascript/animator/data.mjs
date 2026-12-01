@@ -72,27 +72,71 @@ export function starter() {
   }
 }
 
+function add_missing_examples(loop$library, loop$pending) {
+  while (true) {
+    let library = loop$library;
+    let pending = loop$pending;
+    if (pending instanceof $Empty) {
+      return library;
+    } else {
+      let rest = pending.tail;
+      let name = pending.head[0];
+      let source = pending.head[1];
+      let _block;
+      let $ = $list.find(
+        library.drawings,
+        (drawing) => { return drawing.name === name; },
+      );
+      if ($ instanceof Ok) {
+        _block = library;
+      } else {
+        _block = new Library(
+          $list.append(
+            library.drawings,
+            listPrepend(new Drawing(name, source), $List$Empty$const),
+          ),
+          library.current,
+        );
+      }
+      let next = _block;
+      loop$library = next;
+      loop$pending = rest;
+    }
+  }
+}
+
+function refresh_source(drawing, marker) {
+  let $ = $string.contains(drawing.source, marker);
+  if ($) {
+    return drawing;
+  } else {
+    let $1 = $list.key_find($examples.all, drawing.name);
+    if ($1 instanceof Ok) {
+      let source = $1[0];
+      return new Drawing(drawing.name, source);
+    } else {
+      return drawing;
+    }
+  }
+}
+
 function refresh_examples(library) {
-  return new Library(
-    $list.map(
-      library.drawings,
-      (drawing) => {
-        let current = $string.contains(drawing.source, "fn poster(");
-        let $ = (drawing.name === "witch_forest") && !current;
-        if ($) {
-          let $1 = $list.key_find($examples.all, "witch_forest");
-          if ($1 instanceof Ok) {
-            let source = $1[0];
-            return new Drawing(drawing.name, source);
-          } else {
-            return drawing;
-          }
-        } else {
-          return drawing;
-        }
-      },
-    ),
-    library.current,
+  let drawings = $list.map(
+    library.drawings,
+    (drawing) => {
+      let $ = drawing.name;
+      if ($ === "witch_forest") {
+        return refresh_source(drawing, "fn poster(");
+      } else if ($ === "santa_sleigh") {
+        return refresh_source(drawing, "fn away(");
+      } else {
+        return drawing;
+      }
+    },
+  );
+  return add_missing_examples(
+    new Library(drawings, library.current),
+    $examples.all,
   );
 }
 
@@ -110,15 +154,15 @@ function resolve_current(drawings, current) {
         "let_assert",
         FILEPATH,
         "data",
-        225,
+        258,
         "resolve_current",
         "Pattern match failed, no pattern matched the value.",
         {
           value: drawings,
-          start: 7740,
-          end: 7784,
-          pattern_start: 7751,
-          pattern_end: 7773
+          start: 8785,
+          end: 8829,
+          pattern_start: 8796,
+          pattern_end: 8818
         }
       )
     } else {
