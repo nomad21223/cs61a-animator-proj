@@ -5,10 +5,11 @@
 // drawing canvas, with no perspective: both figures stay the same size.
 //
 // Difficulty off is this fight unchanged. Difficulty on stacks a faster round
-// after each win, through round 10. A loss restarts that same round: the round
-// does not drop to 1 and does not advance. Round 10 is 1.5× round 9 for
-// Ladros's movement and attack rate, then later rounds stay there. Reset
-// brings the round back to 1, which clears the stacked speeds.
+// after each win, through round 10, but only once Continue is pressed. The
+// next round does not start by itself. Try Again replays the round you lost.
+// Reset is what returns the round to 1 and clears the stacked speeds. Round
+// 10 is 1.5× round 9 for Ladros's movement and attack rate, and 1.1× round 9
+// for knockback (a 10% step instead of the usual 5%). Later rounds stay there.
 
 let canvas = null;
 let ctx = null;
@@ -38,8 +39,11 @@ const DIM = 0.4;
 const IFRAMES = 0.62;
 const HITS_TO_WIN = 5;
 const HEARTS = 3;
-const BEAT_WAIT = 3;
 const ROUND_CAP = 10;
+// A body hit slides the fighter this far. Difficulty multiplies it; the sword
+// is not part of the hurtbox, so a beam on the blade does not shove anyone.
+const KNOCK_DIST = 160;
+const KNOCK_TIME = 0.22;
 const TELE_FROM_ROUND = 5;
 const TELE_EVERY = 5;
 const TELE_EVERY_CAP = 2.5;
@@ -92,25 +96,25 @@ let sparks;
 let time;
 let hard = false;
 let round = 1;
-let beatLeft = 0;
 let teleCd = TELE_EVERY;
-// Set when Asta's last heart is lost on Difficulty. The fight restarts at this
-// round after the frame finishes, so the shot list is not written back on top.
-let retrySameRound = false;
 
 // Wins stack by multiplying the round so far. Round 1 is 1×. The last stack is
 // round 10. On that round Ladros's movement and attack rate are 1.5× round 9,
-// not the usual +30% / +10%. Player speed and projectile speed still take the
-// usual step, then freeze. Past round 10 nothing grows.
+// not the usual +30% / +10%, and knockback is 1.1× round 9 instead of another
+// +5%. Player speed and projectile speed still take the usual step, then
+// freeze. Past round 10 nothing grows. Difficulty off keeps every multiplier
+// at 1, including knockback.
 function pace() {
-  if (!hard) return { ladros: 1, player: 1, attack: 1, shot: 1, teleEvery: 0 };
+  if (!hard) return { ladros: 1, player: 1, attack: 1, shot: 1, teleEvery: 0, knock: 1 };
   const r = Math.min(Math.max(round, 1), ROUND_CAP);
   const stacks = r - 1;
   let ladros = Math.pow(1.3, stacks);
   let attack = Math.pow(1.1, stacks);
+  let knock = Math.pow(1.05, stacks);
   if (r >= ROUND_CAP) {
     ladros = Math.pow(1.3, ROUND_CAP - 2) * 1.5;
     attack = Math.pow(1.1, ROUND_CAP - 2) * 1.5;
+    knock = Math.pow(1.05, ROUND_CAP - 2) * 1.1;
   }
   let teleEvery = 0;
   if (r >= ROUND_CAP) teleEvery = TELE_EVERY_CAP;
@@ -121,22 +125,21 @@ function pace() {
     attack,
     shot: Math.pow(1.3, stacks),
     teleEvery,
+    knock,
   };
 }
 
 function boot(keepRound) {
-  retrySameRound = false;
   if (!keepRound) round = 1;
   const rates = pace();
-  asta = { x: -170, y: 30, vx: 0, vy: 0, iframes: 0 };
-  ladros = { x: 170, y: -20, vx: 0, vy: 0, dim: 0, tele: 0 };
+  asta = { x: -170, y: 30, vx: 0, vy: 0, iframes: 0, kbx: 0, kby: 0, kbt: 0 };
+  ladros = { x: 170, y: -20, vx: 0, vy: 0, dim: 0, tele: 0, kbx: 0, kby: 0, kbt: 0 };
   hearts = HEARTS;
   hits = 0;
   status = "play";
   swingT = 0;
   swingCd = 0;
   swingLanded = false;
-  beatLeft = 0;
   attackCd = 0.85 / rates.attack;
   pattern = "hunt";
   patternT = 2.5 / rates.attack;
@@ -179,9 +182,22 @@ export function setHard(on) {
   teleCd = every > 0 ? every : TELE_EVERY;
   if (!hard && status === "beat") {
     status = "won";
-    beatLeft = 0;
     emit();
   }
+}
+
+// Ladros is down. Difficulty on opens the next stacked round. Off starts
+// another fight at the base pace, with no round growth.
+export function continueRound() {
+  if (!active || (status !== "won" && status !== "beat")) return;
+  if (hard) startNextRound();
+  else boot(false);
+}
+
+// A loss. Difficulty on replays this round. Off starts a normal unscaled fight.
+export function tryAgain() {
+  if (!active || status !== "lost") return;
+  boot(hard);
 }
 
 function listen() {
@@ -279,40 +295,47 @@ function beginHunt() {
   strafe = Math.random() < 0.5 ? -1 : 1;
 }
 
-function hurtAsta() {
+function shove(body, dx, dy) {
+  const d = Math.hypot(dx, dy) || 1;
+  const dist = KNOCK_DIST * pace().knock;
+  body.kbx = (dx / d) * dist;
+  body.kby = (dy / d) * dist;
+  body.kbt = KNOCK_TIME;
+}
+
+function spendKnock(body, dt) {
+  if (body.kbt <= 0) return;
+  const step = Math.min(dt, body.kbt);
+  const portion = step / body.kbt;
+  body.x = clamp(body.x + body.kbx * portion, X_MIN, X_MAX);
+  body.y = clamp(body.y + body.kby * portion, Y_MIN, Y_MAX);
+  body.kbx *= 1 - portion;
+  body.kby *= 1 - portion;
+  body.kbt -= step;
+}
+
+function hurtAsta(dx, dy) {
   if (asta.iframes > 0 || status !== "play") return;
   hearts -= 1;
   asta.iframes = IFRAMES;
-  const dx = asta.x - ladros.x;
-  const dy = asta.y - ladros.y;
-  const d = Math.hypot(dx, dy) || 1;
-  asta.vx += (dx / d) * 140;
-  asta.vy += (dy / d) * 140;
-  if (hearts <= 0) {
-    if (hard) retrySameRound = true;
-    else status = "lost";
-  }
-  if (!retrySameRound) emit();
+  shove(asta, dx, dy);
+  if (hearts <= 0) status = "lost";
+  emit();
 }
 
 function hurtLadros() {
   if (ladros.dim > 0 || status !== "play") return;
   hits += 1;
   ladros.dim = DIM;
-  const dx = ladros.x - asta.x;
-  const dy = ladros.y - asta.y;
-  const d = Math.hypot(dx, dy) || 1;
-  ladros.vx = (dx / d) * 320;
-  ladros.vy = (dy / d) * 320;
-  sparks.push({ x: ladros.x, y: ladros.y, life: 0.18, kind: "hit" });
-  if (hits >= HITS_TO_WIN) {
-    if (hard) {
-      status = "beat";
-      beatLeft = BEAT_WAIT;
-    } else {
-      status = "won";
-    }
+  let dx = ladros.x - asta.x;
+  let dy = ladros.y - asta.y;
+  if (Math.hypot(dx, dy) < 0.001) {
+    dx = swordEnds().dir;
+    dy = 0;
   }
+  shove(ladros, dx, dy);
+  sparks.push({ x: ladros.x, y: ladros.y, life: 0.18, kind: "hit" });
+  if (hits >= HITS_TO_WIN) status = hard ? "beat" : "won";
   emit();
 }
 
@@ -416,7 +439,7 @@ function updateShots(dt) {
       if (Math.hypot(s.x - last.x, s.y - last.y) > 4) s.path.push({ x: s.x, y: s.y });
     }
     if (beamHitsBody(s)) {
-      hurtAsta();
+      hurtAsta(Math.cos(s.ang), Math.sin(s.ang));
       continue;
     }
     if (s.x < -480 || s.x > 480 || s.y < -480 || s.y > 480) continue;
@@ -474,6 +497,9 @@ function teleportLadros() {
   ladros.y = y;
   ladros.vx = 0;
   ladros.vy = 0;
+  ladros.kbx = 0;
+  ladros.kby = 0;
+  ladros.kbt = 0;
   ladros.tele = 0.35;
   sparks.push({ x, y, life: 0.45, kind: "tele" });
 }
@@ -497,12 +523,7 @@ function startNextRound() {
 }
 
 function update(dt) {
-  if (status === "beat") {
-    beatLeft -= dt;
-    // A sliver of leftover time is the wait finishing, not another round.
-    if (beatLeft <= 0.001) startNextRound();
-    return;
-  }
+  // Won, lost, and the beat screen wait for Continue, Try Again, or Reset.
   if (status !== "play") return;
   time += dt;
   swingCd = Math.max(0, swingCd - dt);
@@ -528,6 +549,8 @@ function update(dt) {
 
   moveLadros(dt);
   maybeTeleport(dt);
+  spendKnock(asta, dt);
+  spendKnock(ladros, dt);
 
   const gapX = asta.x - ladros.x;
   const gapY = asta.y - ladros.y;
@@ -551,9 +574,6 @@ function update(dt) {
     s.life -= dt;
     return s.life > 0;
   });
-
-  // Asta died on Difficulty. Same round, same stacked speeds, fight restarted.
-  if (retrySameRound) boot(true);
 }
 
 function frame(ts) {
@@ -563,7 +583,7 @@ function frame(ts) {
   }
   const raw = Math.max(0, (ts - lastTs) / 1000);
   lastTs = ts;
-  const dt = status === "beat" ? raw : Math.min(0.05, raw);
+  const dt = Math.min(0.05, raw);
   update(dt);
   draw();
   requestAnimationFrame(frame);
@@ -954,6 +974,12 @@ export function tickForTest(dt, opts = {}) {
     asta.vy = 0;
     ladros.vx = 0;
     ladros.vy = 0;
+    asta.kbx = 0;
+    asta.kby = 0;
+    asta.kbt = 0;
+    ladros.kbx = 0;
+    ladros.kby = 0;
+    ladros.kbt = 0;
   }
   if (opts.pattern) {
     pattern = opts.pattern;
@@ -962,6 +988,7 @@ export function tickForTest(dt, opts = {}) {
     volleyCd = 0;
     attackCd = 0;
   }
+  if (opts.round != null) round = opts.round;
   if (opts.clearDim) ladros.dim = 0;
   if (opts.clearIframes) asta.iframes = 0;
   if (opts.clearShots) shots = [];
@@ -997,14 +1024,16 @@ export function tickForTest(dt, opts = {}) {
     pattern,
     round,
     hard,
-    beatLeft,
     teleCd,
     attackCd,
     playerMul: rates.player,
     ladrosMul: rates.ladros,
     attackMul: rates.attack,
     shotMul: rates.shot,
+    knockMul: rates.knock,
     teleEvery: rates.teleEvery,
+    akbt: asta.kbt,
+    lkbt: ladros.kbt,
     shotSpeed: shots.length ? shots[shots.length - 1].speed : 0,
     shots: shots.length,
     homing: shots.filter((s) => s.kind === "homing").length,
@@ -1032,9 +1061,9 @@ export function snapshot() {
     ladrosMul: rates.ladros,
     attackMul: rates.attack,
     shotMul: rates.shot,
+    knockMul: rates.knock,
     teleEvery: rates.teleEvery,
     teleCd,
-    beatLeft,
     attackCd,
     shots: shots ? shots.length : 0,
   };
