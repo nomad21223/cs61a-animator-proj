@@ -1202,6 +1202,43 @@ function view_drawing_controls(model) {
   );
 }
 
+function view_game_reset() {
+  return $html.button(
+    listPrepend(
+      $attr.class$("transport-btn reset-btn"),
+      listPrepend(
+        $attr.type_("button"),
+        listPrepend(
+          $attr.attribute("data-test-id", "reset-game"),
+          listPrepend(
+            $attr.attribute("aria-label", "Reset"),
+            listPrepend(
+              $attr.attribute(
+                "title",
+                "Back to round 1. Clears the stacked speeds.",
+              ),
+              listPrepend(
+                $event.on_click(Msg$GameReset$const),
+                $List$Empty$const,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+    listPrepend(
+      reset_icon(),
+      listPrepend(
+        $html.span(
+          listPrepend($attr.class$("btn-label"), $List$Empty$const),
+          listPrepend($html.text("Reset"), $List$Empty$const),
+        ),
+        $List$Empty$const,
+      ),
+    ),
+  );
+}
+
 function view_difficulty(model) {
   let _block;
   let $ = model.hard;
@@ -1231,7 +1268,7 @@ function view_difficulty(model) {
             listPrepend(
               $attr.attribute(
                 "title",
-                "After each win, the next round is faster. Caps at round 10.",
+                "After each win, the next round is faster. A loss retries this round. Caps at round 10.",
               ),
               listPrepend(
                 $event.on_click(Msg$ToggleHard$const),
@@ -1357,7 +1394,7 @@ function view_game_bar(model) {
                   return $element.none();
                 }
               })(),
-              $List$Empty$const,
+              listPrepend(view_game_reset(), $List$Empty$const),
             ),
           ),
         ),
@@ -1677,15 +1714,15 @@ export function main() {
       "let_assert",
       FILEPATH,
       "app",
-      868,
+      887,
       "main",
       "Pattern match failed, no pattern matched the value.",
       {
         value: $,
-        start: 25767,
-        end: 25816,
-        pattern_start: 25778,
-        pattern_end: 25783
+        start: 26311,
+        end: 26360,
+        pattern_start: 26322,
+        pattern_end: 26327
       }
     )
   }
