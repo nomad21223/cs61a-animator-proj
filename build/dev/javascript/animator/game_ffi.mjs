@@ -5,8 +5,10 @@
 // drawing canvas, with no perspective: both figures stay the same size.
 //
 // Difficulty off is this fight unchanged. Difficulty on stacks a faster round
-// after each win, through round 10. Round 10 is 1.5× round 9 for Ladros's
-// movement and attack rate, then later rounds stay there.
+// after each win, through round 10. A loss restarts that same round: the round
+// does not drop to 1 and does not advance. Round 10 is 1.5× round 9 for
+// Ladros's movement and attack rate, then later rounds stay there. Reset
+// brings the round back to 1, which clears the stacked speeds.
 
 let canvas = null;
 let ctx = null;
@@ -92,6 +94,9 @@ let hard = false;
 let round = 1;
 let beatLeft = 0;
 let teleCd = TELE_EVERY;
+// Set when Asta's last heart is lost on Difficulty. The fight restarts at this
+// round after the frame finishes, so the shot list is not written back on top.
+let retrySameRound = false;
 
 // Wins stack by multiplying the round so far. Round 1 is 1×. The last stack is
 // round 10. On that round Ladros's movement and attack rate are 1.5× round 9,
@@ -120,6 +125,7 @@ function pace() {
 }
 
 function boot(keepRound) {
+  retrySameRound = false;
   if (!keepRound) round = 1;
   const rates = pace();
   asta = { x: -170, y: 30, vx: 0, vy: 0, iframes: 0 };
@@ -282,8 +288,11 @@ function hurtAsta() {
   const d = Math.hypot(dx, dy) || 1;
   asta.vx += (dx / d) * 140;
   asta.vy += (dy / d) * 140;
-  if (hearts <= 0) status = "lost";
-  emit();
+  if (hearts <= 0) {
+    if (hard) retrySameRound = true;
+    else status = "lost";
+  }
+  if (!retrySameRound) emit();
 }
 
 function hurtLadros() {
@@ -542,6 +551,9 @@ function update(dt) {
     s.life -= dt;
     return s.life > 0;
   });
+
+  // Asta died on Difficulty. Same round, same stacked speeds, fight restarted.
+  if (retrySameRound) boot(true);
 }
 
 function frame(ts) {

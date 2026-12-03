@@ -16,6 +16,7 @@ pub fn stop() -> Nil
 @external(javascript, "./game_ffi.mjs", "reset")
 pub fn reset() -> Nil
 
-/// Difficulty off is the original fight. On, each win starts a faster round.
+/// Difficulty off is the original fight. On, each win starts a faster round,
+/// and a loss restarts the current round.
 @external(javascript, "./game_ffi.mjs", "setHard")
 pub fn set_hard(on: Bool) -> Nil
