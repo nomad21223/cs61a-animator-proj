@@ -1,8 +1,13 @@
 // Flat 2D fight. W and S move up and down, A and D move left and right.
 // Ladros chases and fires fast straight beams aimed at where Asta is standing,
 // then plants and releases a burst of curving beams all at once.
-// The loop draws straight to #game-canvas in the same 1000-unit world as the
-// drawing canvas, with no perspective: both figures stay the same size.
+// The loop draws straight to #game-canvas. Vertical scale matches the old
+// 1000-unit drawing world, so the fighters stay the same size. The battleground
+// is wider than that square: extra stage width becomes extra arena.
+//
+// Asta turns smoothly toward the attack direction. Held movement keys aim him
+// (S and D is down-right). A click aims at the cursor and swings. Facing left
+// mirrors him; facing right does not. The sword is not part of his hurtbox.
 //
 // Difficulty off is this fight unchanged. Difficulty on stacks a faster round
 // after each win, through round 10, but only once Continue is pressed. The
@@ -10,6 +15,8 @@
 // Reset is what returns the round to 1 and clears the stacked speeds. Round
 // 10 is 1.5× round 9 for Ladros's movement and attack rate, and 1.1× round 9
 // for knockback (a 10% step instead of the usual 5%). Later rounds stay there.
+// From round 5 he teleports every 3 seconds, and every 1.5 seconds on round 10.
+// Teleport does not stun him. He stands still only while the curved barrage fires.
 
 let canvas = null;
 let ctx = null;
@@ -22,12 +29,13 @@ let lastReport = "";
 
 const keys = new Set();
 
-const X_MIN = -390;
-const X_MAX = 390;
 const Y_MIN = -300;
 const Y_MAX = 330;
-const ARENA_X = 470;
 const ARENA_Y = 450;
+// Vertical half of the visible world. Horizontal half grows with the canvas.
+const VIEW_HALF_Y = 500;
+const ARENA_INSET = 30;
+const PLAY_INSET = 110;
 const SCALE = 1.25;
 const SPEED = 600;
 const LADROS_SPEED = 510;
@@ -45,9 +53,11 @@ const ROUND_CAP = 10;
 const KNOCK_DIST = 160;
 const KNOCK_TIME = 0.22;
 const TELE_FROM_ROUND = 5;
-const TELE_EVERY = 5;
-const TELE_EVERY_CAP = 2.5;
+const TELE_EVERY = 3;
+const TELE_EVERY_CAP = 1.5;
 const VOLLEY = 16;
+const STRAIGHT_PER_ROUND = 1;
+const BARRAGE_PER_ROUND = 6;
 const STRAIGHT_SPEED = 1260;
 const CURVE_SPEED = 260;
 // Same reach as the slower burst, so the flight and the plant both end sooner.
@@ -55,8 +65,11 @@ const CURVE_LIFE = 3.0;
 const BARRAGE_TIME = 3.5;
 const CURVE_CUT = 22;
 const BEAM_TAIL = 120;
-// Straight bolt() edge is width 8 plus 5. Curved drawCurve() edge is width 7 plus 8.
-const STRAIGHT_BEAM_HALF = (8 + 5) / 2;
+const AIM_K = 10;
+// Straight bolt fill plus its outline. Curved drawCurve() edge is width 7 plus 8.
+const STRAIGHT_WIDTH = 22;
+const STRAIGHT_EDGE = 12;
+const STRAIGHT_BEAM_HALF = (STRAIGHT_WIDTH + STRAIGHT_EDGE) / 2;
 const CURVE_BEAM_HALF = (7 + 8) / 2;
 // Asta's visible ink in local space, before SCALE and facing. The sword stroke
 // (hilt to tip, and the swing flash) is left out so a beam on the blade alone misses.
@@ -97,6 +110,7 @@ let time;
 let hard = false;
 let round = 1;
 let teleCd = TELE_EVERY;
+let viewHalfX = VIEW_HALF_Y;
 
 // Wins stack by multiplying the round so far. Round 1 is 1×. The last stack is
 // round 10. On that round Ladros's movement and attack rate are 1.5× round 9,
@@ -119,6 +133,7 @@ function pace() {
   let teleEvery = 0;
   if (r >= ROUND_CAP) teleEvery = TELE_EVERY_CAP;
   else if (r >= TELE_FROM_ROUND) teleEvery = TELE_EVERY;
+  const shots = shotCountsFor(r, true);
   return {
     ladros,
     player: Math.pow(1.15, stacks),
@@ -126,13 +141,47 @@ function pace() {
     shot: Math.pow(1.3, stacks),
     teleEvery,
     knock,
+    straightCount: shots.straight,
+    barrageCount: shots.barrage,
   };
+}
+
+// Difficulty off keeps one straight beam and the original 16-curve barrage.
+// Each later round adds a full extra straight beam and a clear stack of curves.
+// Round 10 takes 1.5× the round 9 counts instead of one more ordinary step.
+function shotCountsFor(r, hardMode) {
+  if (!hardMode) return { straight: 1, barrage: VOLLEY };
+  const roundN = Math.min(Math.max(r, 1), ROUND_CAP);
+  const stacks = roundN - 1;
+  let straight = 1 + stacks * STRAIGHT_PER_ROUND;
+  let barrage = VOLLEY + stacks * BARRAGE_PER_ROUND;
+  if (roundN >= ROUND_CAP) {
+    straight = Math.round((1 + (ROUND_CAP - 2) * STRAIGHT_PER_ROUND) * 1.5);
+    barrage = Math.round((VOLLEY + (ROUND_CAP - 2) * BARRAGE_PER_ROUND) * 1.5);
+  }
+  return { straight, barrage };
+}
+
+function shotCounts() {
+  if (!hard) return { straight: 1, barrage: VOLLEY };
+  return { straight: pace().straightCount, barrage: pace().barrageCount };
 }
 
 function boot(keepRound) {
   if (!keepRound) round = 1;
   const rates = pace();
-  asta = { x: -170, y: 30, vx: 0, vy: 0, iframes: 0, kbx: 0, kby: 0, kbt: 0 };
+  asta = {
+    x: -170,
+    y: 30,
+    vx: 0,
+    vy: 0,
+    iframes: 0,
+    kbx: 0,
+    kby: 0,
+    kbt: 0,
+    aim: 0,
+    aimTarget: 0,
+  };
   ladros = { x: 170, y: -20, vx: 0, vy: 0, dim: 0, tele: 0, kbx: 0, kby: 0, kbt: 0 };
   hearts = HEARTS;
   hits = 0;
@@ -204,6 +253,7 @@ function listen() {
   if (listening || typeof window === "undefined") return;
   window.addEventListener("keydown", onKey);
   window.addEventListener("keyup", onKey);
+  window.addEventListener("pointerdown", onPointerDown);
   listening = true;
 }
 
@@ -211,6 +261,7 @@ function unlisten() {
   if (!listening || typeof window === "undefined") return;
   window.removeEventListener("keydown", onKey);
   window.removeEventListener("keyup", onKey);
+  window.removeEventListener("pointerdown", onPointerDown);
   listening = false;
   keys.clear();
 }
@@ -263,6 +314,27 @@ function startSwing() {
   swingLanded = false;
 }
 
+function onPointerDown(e) {
+  if (!active || status !== "play" || !asta) return;
+  if (e.button != null && e.button !== 0) return;
+  const t = e.target;
+  if (t && t.closest && t.closest("button, a, input, label, select, textarea, .controls, .game-overlay")) {
+    return;
+  }
+  if (typeof document === "undefined") return;
+  const canvasEl = document.getElementById("game-canvas");
+  if (!canvasEl) return;
+  const rect = canvasEl.getBoundingClientRect();
+  if (rect.width < 2 || rect.height < 2) return;
+  if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) {
+    return;
+  }
+  const x = (e.clientX - rect.left - rect.width / 2) * ((VIEW_HALF_Y * 2) / rect.height);
+  const y = (e.clientY - rect.top - rect.height / 2) * ((VIEW_HALF_Y * 2) / rect.height);
+  asta.aimTarget = Math.atan2(y - asta.y, x - asta.x);
+  startSwing();
+}
+
 function emit() {
   const key = status + ":" + hearts + ":" + hits + ":" + round;
   if (key === lastReport) return;
@@ -274,14 +346,41 @@ function damp(v, target, dt, k) {
   return v + (target - v) * (1 - Math.exp(-k * dt));
 }
 
+function dampAngle(cur, target, dt, k) {
+  let diff = target - cur;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return cur + diff * (1 - Math.exp(-k * dt));
+}
+
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
+}
+
+function syncView() {
+  if (!findCanvas()) return;
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  if (w > 0 && h > 0) viewHalfX = VIEW_HALF_Y * (w / h);
+}
+
+function playHalfX() {
+  return Math.max(80, viewHalfX - PLAY_INSET);
+}
+
+function arenaHalfX() {
+  return Math.max(80, viewHalfX - ARENA_INSET);
+}
+
+function clampX(v) {
+  const x = playHalfX();
+  return clamp(v, -x, x);
 }
 
 function beginBarrage() {
   pattern = "barrage";
   patternT = BARRAGE_TIME;
-  volleyLeft = VOLLEY;
+  volleyLeft = shotCounts().barrage;
   volleyCd = 0;
   strafe = Math.random() < 0.5 ? -1 : 1;
 }
@@ -307,7 +406,7 @@ function spendKnock(body, dt) {
   if (body.kbt <= 0) return;
   const step = Math.min(dt, body.kbt);
   const portion = step / body.kbt;
-  body.x = clamp(body.x + body.kbx * portion, X_MIN, X_MAX);
+  body.x = clampX(body.x + body.kbx * portion);
   body.y = clamp(body.y + body.kby * portion, Y_MIN, Y_MAX);
   body.kbx *= 1 - portion;
   body.kby *= 1 - portion;
@@ -341,18 +440,32 @@ function hurtLadros() {
 
 function fireStraight() {
   const rates = pace();
+  const n = shotCounts().straight;
   const dx = asta.x - ladros.x;
   const dy = asta.y - ladros.y;
-  shots.push({
-    x: ladros.x,
-    y: ladros.y,
-    ang: Math.atan2(dy, dx),
-    speed: STRAIGHT_SPEED * rates.shot,
-    phase: "fly",
-    t: 0,
-    kind: "straight",
-    life: 1.4,
-  });
+  const base = Math.atan2(dy, dx);
+  const reach = Math.max(48, Math.hypot(dx, dy));
+  const spread = n === 1 ? 0 : Math.min(0.9, (n - 1) * 0.07);
+  const speed = STRAIGHT_SPEED * rates.shot;
+  for (let i = 0; i < n; i++) {
+    const t = n === 1 ? 0.5 : i / (n - 1);
+    const ang = base + (t - 0.5) * spread;
+    shots.push({
+      x: ladros.x,
+      y: ladros.y,
+      ox: ladros.x,
+      oy: ladros.y,
+      aimX: ladros.x + Math.cos(ang) * reach,
+      aimY: ladros.y + Math.sin(ang) * reach,
+      reach,
+      ang,
+      speed,
+      phase: "fly",
+      t: 0,
+      kind: "straight",
+      life: Math.max(1.4, (reach + 480) / speed),
+    });
+  }
   attackCd = (0.72 + Math.random() * 0.28) / rates.attack;
 }
 
@@ -382,27 +495,34 @@ function fireCurveBurst() {
   volleyCd = 0;
 }
 
+function shotRange() {
+  return Math.hypot(playHalfX() * 2, Y_MAX - Y_MIN);
+}
+
+function chaseVelocity() {
+  const face = Math.atan2(asta.y - ladros.y, asta.x - ladros.x);
+  const radius = 168;
+  const tx = asta.x - Math.cos(face) * radius + Math.cos(face + Math.PI / 2) * strafe * 120;
+  const ty = asta.y - Math.sin(face) * radius + Math.sin(face + Math.PI / 2) * strafe * 120;
+  const dx = tx - ladros.x;
+  const dy = ty - ladros.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const speed = LADROS_SPEED * pace().ladros;
+  return { vx: (dx / d) * speed, vy: (dy / d) * speed, dist: Math.hypot(asta.x - ladros.x, asta.y - ladros.y) };
+}
+
 function moveLadros(dt) {
-  const rates = pace();
   if (pattern === "barrage") {
     ladros.vx = damp(ladros.vx, 0, dt, 4);
     ladros.vy = damp(ladros.vy, 0, dt, 4);
     if (ladros.dim <= 0 && volleyLeft > 0) fireCurveBurst();
   } else {
-    const face = Math.atan2(asta.y - ladros.y, asta.x - ladros.x);
-    const dist = Math.hypot(asta.x - ladros.x, asta.y - ladros.y);
-    const radius = 168;
-    const tx = asta.x - Math.cos(face) * radius + Math.cos(face + Math.PI / 2) * strafe * 120;
-    const ty = asta.y - Math.sin(face) * radius + Math.sin(face + Math.PI / 2) * strafe * 120;
-    const dx = tx - ladros.x;
-    const dy = ty - ladros.y;
-    const d = Math.hypot(dx, dy) || 1;
-    const speed = LADROS_SPEED * rates.ladros;
-    ladros.vx = damp(ladros.vx, (dx / d) * speed, dt, 4.6);
-    ladros.vy = damp(ladros.vy, (dy / d) * speed, dt, 4.6);
-    if (ladros.dim <= 0 && attackCd <= 0 && dist > 120 && dist < 460) fireStraight();
+    const chase = chaseVelocity();
+    ladros.vx = damp(ladros.vx, chase.vx, dt, 4.6);
+    ladros.vy = damp(ladros.vy, chase.vy, dt, 4.6);
+    if (ladros.dim <= 0 && attackCd <= 0 && chase.dist > 120 && chase.dist < shotRange()) fireStraight();
   }
-  ladros.x = clamp(ladros.x + ladros.vx * dt, X_MIN, X_MAX);
+  ladros.x = clampX(ladros.x + ladros.vx * dt);
   ladros.y = clamp(ladros.y + ladros.vy * dt, Y_MIN, Y_MAX);
 }
 
@@ -442,7 +562,7 @@ function updateShots(dt) {
       hurtAsta(Math.cos(s.ang), Math.sin(s.ang));
       continue;
     }
-    if (s.x < -480 || s.x > 480 || s.y < -480 || s.y > 480) continue;
+    if (shotOffArena(s)) continue;
     if (s.kind === "homing") {
       const cut = swordCutsCurve(s);
       if (cut) {
@@ -472,13 +592,26 @@ function aimHitsPlayer(s) {
   return Math.hypot(asta.x - px, asta.y - py) < 22;
 }
 
+function shotOffArena(s) {
+  const limitX = viewHalfX + 80;
+  const limitY = VIEW_HALF_Y + 80;
+  const outside = (x, y) => Math.abs(x) > limitX || Math.abs(y) > limitY;
+  if (s.kind !== "homing" && s.phase !== "tele") {
+    const span = straightDrawSpan(s);
+    return outside(span[0], span[1]) && outside(span[2], span[3]);
+  }
+  return outside(s.x, s.y);
+}
+
 function teleportLadros() {
   const oldX = ladros.x;
   const oldY = ladros.y;
+  const xLo = -playHalfX();
+  const xHi = playHalfX();
   let x = oldX;
   let y = oldY;
   for (let i = 0; i < 16; i++) {
-    const nx = X_MIN + Math.random() * (X_MAX - X_MIN);
+    const nx = xLo + Math.random() * (xHi - xLo);
     const ny = Y_MIN + Math.random() * (Y_MAX - Y_MIN);
     const fromAsta = Math.hypot(nx - asta.x, ny - asta.y);
     const fromOld = Math.hypot(nx - oldX, ny - oldY);
@@ -489,18 +622,26 @@ function teleportLadros() {
     }
   }
   if (x === oldX && y === oldY) {
-    x = clamp(oldX + (oldX < 0 ? 260 : -260), X_MIN, X_MAX);
+    x = clampX(oldX + (oldX < 0 ? 260 : -260));
     y = clamp(oldY + (oldY < 0 ? 200 : -200), Y_MIN, Y_MAX);
   }
   sparks.push({ x: oldX, y: oldY, life: 0.45, kind: "tele" });
   ladros.x = x;
   ladros.y = y;
-  ladros.vx = 0;
-  ladros.vy = 0;
   ladros.kbx = 0;
   ladros.kby = 0;
   ladros.kbt = 0;
+  // The ring is only a flash. It does not stop movement or attacks.
   ladros.tele = 0.35;
+  if (pattern === "barrage") {
+    ladros.vx = 0;
+    ladros.vy = 0;
+  } else {
+    const chase = chaseVelocity();
+    ladros.vx = chase.vx;
+    ladros.vy = chase.vy;
+    if (ladros.dim <= 0 && attackCd <= 0 && chase.dist > 120 && chase.dist < shotRange()) fireStraight();
+  }
   sparks.push({ x, y, life: 0.45, kind: "tele" });
 }
 
@@ -525,6 +666,7 @@ function startNextRound() {
 function update(dt) {
   // Won, lost, and the beat screen wait for Continue, Try Again, or Reset.
   if (status !== "play") return;
+  syncView();
   time += dt;
   swingCd = Math.max(0, swingCd - dt);
   if (swingT > 0) swingT = Math.max(0, swingT - dt);
@@ -540,11 +682,13 @@ function update(dt) {
 
   let ix = (keys.has("d") ? 1 : 0) - (keys.has("a") ? 1 : 0);
   let iy = (keys.has("s") ? 1 : 0) - (keys.has("w") ? 1 : 0);
+  if (ix !== 0 || iy !== 0) asta.aimTarget = Math.atan2(iy, ix);
+  asta.aim = dampAngle(asta.aim, asta.aimTarget, dt, AIM_K);
   const mag = Math.hypot(ix, iy) || 1;
   const run = SPEED * pace().player;
   asta.vx = damp(asta.vx, (ix / mag) * run, dt, 14);
   asta.vy = damp(asta.vy, (iy / mag) * run, dt, 14);
-  asta.x = clamp(asta.x + asta.vx * dt, X_MIN, X_MAX);
+  asta.x = clampX(asta.x + asta.vx * dt);
   asta.y = clamp(asta.y + asta.vy * dt, Y_MIN, Y_MAX);
 
   moveLadros(dt);
@@ -556,7 +700,7 @@ function update(dt) {
   const gapY = asta.y - ladros.y;
   const gap = Math.hypot(gapX, gapY);
   if (gap < SEPARATE && gap > 0.001) {
-    asta.x = clamp(ladros.x + (gapX / gap) * SEPARATE, X_MIN, X_MAX);
+    asta.x = clampX(ladros.x + (gapX / gap) * SEPARATE);
     asta.y = clamp(ladros.y + (gapY / gap) * SEPARATE, Y_MIN, Y_MAX);
   }
 
@@ -637,33 +781,54 @@ function drawCurve(points, hx, hy, edge, fill, width) {
   ctx.stroke();
 }
 
-function bolt(x0, y0, x1, y1, edge, fill, width) {
+function bolt(x0, y0, x1, y1, edge, fill, width, edgePad = 5) {
   ctx.beginPath();
   ctx.moveTo(x0, y0);
   ctx.lineTo(x1, y1);
   ctx.strokeStyle = edge;
-  ctx.lineWidth = width + 5;
+  ctx.lineWidth = width + edgePad;
   ctx.stroke();
   ctx.strokeStyle = fill;
   ctx.lineWidth = width;
   ctx.stroke();
 }
 
-function swordEnds() {
-  const dir = ladros.x >= asta.x ? 1 : -1;
+function aimFacing() {
+  return Math.cos(asta.aim) < 0 ? -1 : 1;
+}
+
+function localToWorld(lx, ly) {
+  const dir = aimFacing();
+  const x = dir * lx;
+  const y = ly;
+  const rot = dir < 0 ? asta.aim - Math.PI : asta.aim;
+  const c = Math.cos(rot);
+  const s = Math.sin(rot);
+  return [asta.x + (x * c - y * s) * SCALE, asta.y + (x * s + y * c) * SCALE];
+}
+
+function swordLocal() {
   const u = swingT > 0 ? 1 - swingT / SWING : 0;
   const ang = swingT > 0 ? -1.15 + u * 2.7 : -0.25;
   const len = swingT > 0 ? 108 : 72;
-  const sx = 12 + Math.cos(ang) * len;
-  const sy = -8 + Math.sin(ang) * len * 0.62;
   return {
-    dir,
-    sx,
-    sy,
-    x1: asta.x + dir * 4 * SCALE,
-    y1: asta.y - 18 * SCALE,
-    x2: asta.x + dir * sx * SCALE,
-    y2: asta.y + sy * SCALE,
+    sx: 12 + Math.cos(ang) * len,
+    sy: -8 + Math.sin(ang) * len * 0.62,
+  };
+}
+
+function swordEnds() {
+  const local = swordLocal();
+  const hilt = localToWorld(4, -18);
+  const tip = localToWorld(local.sx, local.sy);
+  return {
+    dir: aimFacing(),
+    sx: local.sx,
+    sy: local.sy,
+    x1: hilt[0],
+    y1: hilt[1],
+    x2: tip[0],
+    y2: tip[1],
   };
 }
 
@@ -730,19 +895,45 @@ function beamHalf(kind) {
 }
 
 function bodyWorld() {
-  const dir = swordEnds().dir;
-  const x = asta.x;
-  const y = asta.y;
   return BODY_INK.map((part) => {
     const [x1, y1, x2, y2, w, raw] = part;
+    const a = localToWorld(x1, y1);
+    const b = localToWorld(x2, y2);
     return {
-      x1: x + dir * x1 * SCALE,
-      y1: y + y1 * SCALE,
-      x2: x + dir * x2 * SCALE,
-      y2: y + y2 * SCALE,
+      x1: a[0],
+      y1: a[1],
+      x2: b[0],
+      y2: b[1],
       half: inkHalf(w, raw),
     };
   });
+}
+
+function beamReachOf(s) {
+  return s.reach > 0 ? s.reach : BEAM_TAIL;
+}
+
+// Damage travels with the projectile. The drawn beam is the whole span from
+// where Ladros fired to the aimed point, so it is never a short stub behind the head.
+function straightHitSpan(s) {
+  const c = Math.cos(s.ang);
+  const sn = Math.sin(s.ang);
+  const reach = beamReachOf(s);
+  let tail = reach;
+  if (s.ox != null && s.oy != null) {
+    tail = Math.min(reach, Math.hypot(s.x - s.ox, s.y - s.oy));
+  }
+  return [s.x - c * tail, s.y - sn * tail, s.x, s.y];
+}
+
+function straightDrawSpan(s) {
+  const c = Math.cos(s.ang);
+  const sn = Math.sin(s.ang);
+  const reach = beamReachOf(s);
+  if (s.ox == null || s.oy == null) return straightHitSpan(s);
+  const traveled = Math.hypot(s.x - s.ox, s.y - s.oy);
+  if (traveled >= reach) return [s.x - c * reach, s.y - sn * reach, s.x, s.y];
+  return [s.ox, s.oy, s.ox + c * reach, s.oy + sn * reach];
 }
 
 function beamPieces(s) {
@@ -757,9 +948,7 @@ function beamPieces(s) {
     }
     return pieces;
   }
-  const c = Math.cos(s.ang);
-  const sn = Math.sin(s.ang);
-  return [[s.x - c * BEAM_TAIL, s.y - sn * BEAM_TAIL, s.x, s.y]];
+  return [straightHitSpan(s)];
 }
 
 function beamHitsBody(s) {
@@ -809,31 +998,51 @@ function swordCutsCurve(s) {
   return null;
 }
 
+function inkAsta(x1, y1, x2, y2, edge, fill, width) {
+  const a = localToWorld(x1, y1);
+  const b = localToWorld(x2, y2);
+  ctx.beginPath();
+  ctx.moveTo(a[0], a[1]);
+  ctx.lineTo(b[0], b[1]);
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = (width + 2.4) * 2.15;
+  ctx.stroke();
+  ctx.strokeStyle = fill;
+  ctx.lineWidth = width * 2.15;
+  ctx.stroke();
+}
+
+function strokeAsta(x1, y1, x2, y2, color, width) {
+  const a = localToWorld(x1, y1);
+  const b = localToWorld(x2, y2);
+  ctx.beginPath();
+  ctx.moveTo(a[0], a[1]);
+  ctx.lineTo(b[0], b[1]);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width * 2.15;
+  ctx.stroke();
+}
+
 function drawAsta() {
   const edge = asta.iframes > 0 && Math.sin(time * 40) > 0 ? "#fff1c4" : "#ff2d2d";
   const fill = "#12080c";
   const blade = swordEnds();
-  const dir = blade.dir;
-  const sx = blade.sx;
-  const sy = blade.sy;
-  const x = asta.x;
-  const y = asta.y;
-  ink(x, y, dir, -8, -78, 10, -78, edge, fill, 3);
-  ink(x, y, dir, 10, -78, 8, -54, edge, fill, 3);
-  ink(x, y, dir, 8, -54, -10, -56, edge, fill, 3);
-  ink(x, y, dir, -10, -56, -8, -78, edge, fill, 3);
-  ink(x, y, dir, 8, -72, 28, -108, edge, fill, 3.5);
-  ink(x, y, dir, 0, -52, 0, 8, edge, fill, 5);
-  ink(x, y, dir, 0, 8, -12, 36, edge, fill, 3.5);
-  ink(x, y, dir, -12, 36, -16, 72, edge, fill, 3.5);
-  ink(x, y, dir, 0, 8, 12, 40, edge, fill, 3.5);
-  ink(x, y, dir, 12, 40, 16, 74, edge, fill, 3.5);
-  ink(x, y, dir, -6, -10, -58, -62, edge, fill, 3);
-  ink(x, y, dir, -58, -62, -70, -8, edge, fill, 2.5);
-  ink(x, y, dir, -70, -8, -8, 8, edge, fill, 2.5);
-  ink(x, y, dir, 4, -18, sx, sy, edge, fill, swingT > 0 ? 6 : 4);
-  if (swingT > 0) stroke(x, y, dir, 16, -20, sx, sy, "#fff1c4", 2.2);
-  stroke(x, y, dir, 2, -66, 12, -66, edge, 2.4);
+  inkAsta(-8, -78, 10, -78, edge, fill, 3);
+  inkAsta(10, -78, 8, -54, edge, fill, 3);
+  inkAsta(8, -54, -10, -56, edge, fill, 3);
+  inkAsta(-10, -56, -8, -78, edge, fill, 3);
+  inkAsta(8, -72, 28, -108, edge, fill, 3.5);
+  inkAsta(0, -52, 0, 8, edge, fill, 5);
+  inkAsta(0, 8, -12, 36, edge, fill, 3.5);
+  inkAsta(-12, 36, -16, 72, edge, fill, 3.5);
+  inkAsta(0, 8, 12, 40, edge, fill, 3.5);
+  inkAsta(12, 40, 16, 74, edge, fill, 3.5);
+  inkAsta(-6, -10, -58, -62, edge, fill, 3);
+  inkAsta(-58, -62, -70, -8, edge, fill, 2.5);
+  inkAsta(-70, -8, -8, 8, edge, fill, 2.5);
+  inkAsta(4, -18, blade.sx, blade.sy, edge, fill, swingT > 0 ? 6 : 4);
+  if (swingT > 0) strokeAsta(16, -20, blade.sx, blade.sy, "#fff1c4", 2.2);
+  strokeAsta(2, -66, 12, -66, edge, 2.4);
 }
 
 function drawLadros() {
@@ -885,15 +1094,8 @@ function drawShots() {
     if (s.kind === "homing" && s.path && s.path.length) {
       drawCurve(s.path, s.x, s.y, "#ff4a1a", "#ffd0a0", 7);
     } else {
-      bolt(
-        s.x - Math.cos(s.ang) * BEAM_TAIL,
-        s.y - Math.sin(s.ang) * BEAM_TAIL,
-        s.x,
-        s.y,
-        "#c46a10",
-        "#ffd27a",
-        8,
-      );
+      const span = straightDrawSpan(s);
+      bolt(span[0], span[1], span[2], span[3], "#c46a10", "#ffd27a", STRAIGHT_WIDTH, STRAIGHT_EDGE);
     }
   }
 }
@@ -917,8 +1119,8 @@ function drawSparks() {
 }
 
 function drawArena() {
-  const x0 = -ARENA_X;
-  const x1 = ARENA_X;
+  const x0 = -arenaHalfX();
+  const x1 = arenaHalfX();
   const y0 = -ARENA_Y;
   const y1 = ARENA_Y;
   bolt(x0, y0, x1, y0, "#3a2a1c", "#6b4a2e", 2);
@@ -939,7 +1141,9 @@ function draw() {
   if (w < 2 || h < 2) return;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  ctx.setTransform(w / 1000, 0, 0, h / 1000, w / 2, h / 2);
+  const scale = h / (VIEW_HALF_Y * 2);
+  viewHalfX = (w / 2) / scale;
+  ctx.setTransform(scale, 0, 0, scale, w / 2, h / 2);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   drawArena();
@@ -981,14 +1185,19 @@ export function tickForTest(dt, opts = {}) {
     ladros.kby = 0;
     ladros.kbt = 0;
   }
+  if (opts.round != null) round = opts.round;
   if (opts.pattern) {
     pattern = opts.pattern;
     patternT = opts.pattern === "barrage" ? 3 : 4;
-    volleyLeft = opts.pattern === "barrage" ? VOLLEY : 0;
+    volleyLeft = opts.pattern === "barrage" ? shotCounts().barrage : 0;
     volleyCd = 0;
     attackCd = 0;
   }
-  if (opts.round != null) round = opts.round;
+  if (opts.teleCd != null) teleCd = opts.teleCd;
+  if (opts.aim != null) {
+    asta.aim = opts.aim;
+    asta.aimTarget = opts.aim;
+  }
   if (opts.clearDim) ladros.dim = 0;
   if (opts.clearIframes) asta.iframes = 0;
   if (opts.clearShots) shots = [];
@@ -1042,6 +1251,15 @@ export function tickForTest(dt, opts = {}) {
       if (!s.path || !s.path.length) return n;
       return Math.max(n, Math.hypot(s.x - s.path[0].x, s.y - s.path[0].y));
     }, 0),
+    aim: asta.aim,
+    facing: aimFacing(),
+    straightCount: shotCounts().straight,
+    barrageCount: shotCounts().barrage,
+    beamReach: shots.reduce((n, s) => (s.kind === "straight" && s.reach ? s.reach : n), 0),
+    lspeed: Math.hypot(ladros.vx, ladros.vy),
+    tele: ladros.tele,
+    viewHalfX,
+    playHalfX: playHalfX(),
   };
 }
 
