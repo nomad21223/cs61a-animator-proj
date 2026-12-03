@@ -2,6 +2,10 @@
 import {
   setDrawing as set_drawing,
   setSpeed as set_speed,
+  setDuration as set_duration,
+  timelineSeconds as timeline_seconds,
+  seekFraction as seek_fraction,
+  watchClock as watch_clock,
   resetClock as reset_clock,
 } from "./canvas.mjs";
 import {
@@ -12,7 +16,15 @@ import {
 import * as $shape from "./shape.mjs";
 import { ColorLine, Line } from "./shape.mjs";
 
-export { reset_clock, set_drawing, set_speed };
+export {
+  reset_clock,
+  seek_fraction,
+  set_drawing,
+  set_duration,
+  set_speed,
+  timeline_seconds,
+  watch_clock,
+};
 
 export class RenderPath extends $CustomType {
   constructor(points, thickness, color, start, end) {
