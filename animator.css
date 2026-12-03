@@ -160,7 +160,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
   container-type: size;
 }
 
-/* Playback, the drawing picker, and the two sliders, under the drawing. */
+/* Playback, the drawing picker, and the sliders, under the drawing. */
 .controls {
   flex-shrink: 0;
   display: flex;

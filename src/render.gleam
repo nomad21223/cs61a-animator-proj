@@ -33,6 +33,23 @@ pub fn set_drawing(paths: List(RenderPath)) -> Nil
 @external(javascript, "./canvas.mjs", "setSpeed")
 pub fn set_speed(rate: Float) -> Nil
 
+/// How many seconds the drawing takes from start to finish at speed 1.
+/// Pass 0 to keep the times written on the paths.
+@external(javascript, "./canvas.mjs", "setDuration")
+pub fn set_duration(seconds: Float) -> Nil
+
+/// The current drawing's own length, in seconds.
+@external(javascript, "./canvas.mjs", "timelineSeconds")
+pub fn timeline_seconds() -> Float
+
+/// Show the frame at `fraction` of the timeline. 0 is the start and 1 is the end.
+@external(javascript, "./canvas.mjs", "seekFraction")
+pub fn seek_fraction(fraction: Float) -> Nil
+
+/// Call `on_percent` with the playhead, as an integer percent of the timeline.
+@external(javascript, "./canvas.mjs", "watchClock")
+pub fn watch_clock(on_percent: fn(Int) -> Nil) -> Nil
+
 /// Jump the animation back to its start, where the canvas is empty.
 @external(javascript, "./canvas.mjs", "resetClock")
 pub fn reset_clock() -> Nil
