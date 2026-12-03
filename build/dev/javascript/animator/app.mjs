@@ -279,6 +279,16 @@ export const Msg$GameReset$const = new GameReset();
 export const Msg$GameReset = () => Msg$GameReset$const;
 export const Msg$isGameReset = (value) => value instanceof GameReset;
 
+export class GameContinue extends $CustomType {}
+export const Msg$GameContinue$const = new GameContinue();
+export const Msg$GameContinue = () => Msg$GameContinue$const;
+export const Msg$isGameContinue = (value) => value instanceof GameContinue;
+
+export class GameTryAgain extends $CustomType {}
+export const Msg$GameTryAgain$const = new GameTryAgain();
+export const Msg$GameTryAgain = () => Msg$GameTryAgain$const;
+export const Msg$isGameTryAgain = (value) => value instanceof GameTryAgain;
+
 export class ToggleHard extends $CustomType {}
 export const Msg$ToggleHard$const = new ToggleHard();
 export const Msg$ToggleHard = () => Msg$ToggleHard$const;
@@ -1296,6 +1306,112 @@ export function update(model, msg) {
       ),
       $effect.from((_) => { return $game.reset(); }),
     ];
+  } else if (msg instanceof GameContinue) {
+    let $ = model.game_status;
+    if ($ === "won") {
+      let _block;
+      let $1 = model.hard;
+      if ($1) {
+        _block = model.round + 1;
+      } else {
+        _block = 1;
+      }
+      let round = _block;
+      return [
+        new Model(
+          model.source,
+          model.code_open,
+          model.error,
+          model.shape_slider,
+          model.speed,
+          model.duration,
+          model.duration_custom,
+          model.scrub,
+          model.scrubbing,
+          model.paused,
+          model.library,
+          model.menu_epoch,
+          model.mode,
+          "play",
+          3,
+          0,
+          model.hard,
+          round,
+        ),
+        $effect.from((_) => { return $game.continue_round(); }),
+      ];
+    } else if ($ === "beat") {
+      let _block;
+      let $1 = model.hard;
+      if ($1) {
+        _block = model.round + 1;
+      } else {
+        _block = 1;
+      }
+      let round = _block;
+      return [
+        new Model(
+          model.source,
+          model.code_open,
+          model.error,
+          model.shape_slider,
+          model.speed,
+          model.duration,
+          model.duration_custom,
+          model.scrub,
+          model.scrubbing,
+          model.paused,
+          model.library,
+          model.menu_epoch,
+          model.mode,
+          "play",
+          3,
+          0,
+          model.hard,
+          round,
+        ),
+        $effect.from((_) => { return $game.continue_round(); }),
+      ];
+    } else {
+      return [model, $effect.none()];
+    }
+  } else if (msg instanceof GameTryAgain) {
+    let $ = model.game_status;
+    if ($ === "lost") {
+      let _block;
+      let $1 = model.hard;
+      if ($1) {
+        _block = model.round;
+      } else {
+        _block = 1;
+      }
+      let round = _block;
+      return [
+        new Model(
+          model.source,
+          model.code_open,
+          model.error,
+          model.shape_slider,
+          model.speed,
+          model.duration,
+          model.duration_custom,
+          model.scrub,
+          model.scrubbing,
+          model.paused,
+          model.library,
+          model.menu_epoch,
+          model.mode,
+          "play",
+          3,
+          0,
+          model.hard,
+          round,
+        ),
+        $effect.from((_) => { return $game.try_again(); }),
+      ];
+    } else {
+      return [model, $effect.none()];
+    }
   } else {
     let hard = !model.hard;
     return [
@@ -1737,7 +1853,7 @@ function view_difficulty(model) {
             listPrepend(
               $attr.attribute(
                 "title",
-                "After each win, the next round is faster. A loss retries this round. Caps at round 10.",
+                "Continue after a win starts a faster round. Try Again replays this round. Caps at round 10.",
               ),
               listPrepend(
                 $event.on_click(Msg$ToggleHard$const),
@@ -1944,7 +2060,20 @@ function view_controls(model) {
   );
 }
 
-function game_card(kind, title, detail) {
+function overlay_button(class_name, label, msg) {
+  return $html.button(
+    listPrepend(
+      $attr.class$("transport-btn reset-btn " + class_name),
+      listPrepend(
+        $attr.type_("button"),
+        listPrepend($event.on_click(msg), $List$Empty$const),
+      ),
+    ),
+    listPrepend($html.text(label), $List$Empty$const),
+  );
+}
+
+function game_card(kind, title, detail, actions) {
   return $html.div(
     listPrepend($attr.class$("game-overlay"), $List$Empty$const),
     listPrepend(
@@ -1961,18 +2090,12 @@ function game_card(kind, title, detail) {
               listPrepend($html.text(detail), $List$Empty$const),
             ),
             listPrepend(
-              $html.button(
+              $html.div(
                 listPrepend(
-                  $attr.class$("transport-btn reset-btn game-reset"),
-                  listPrepend(
-                    $attr.type_("button"),
-                    listPrepend(
-                      $event.on_click(Msg$GameReset$const),
-                      $List$Empty$const,
-                    ),
-                  ),
+                  $attr.class$("game-card-actions"),
+                  $List$Empty$const,
                 ),
-                listPrepend($html.text("Reset"), $List$Empty$const),
+                actions,
               ),
               $List$Empty$const,
             ),
@@ -1989,11 +2112,44 @@ function view_game_overlay(model) {
   let $1 = model.game_status;
   if ($ instanceof Game) {
     if ($1 === "lost") {
-      return game_card("defeated", "Defeated", "Ladros hit you three times.");
+      return game_card(
+        "defeated",
+        "Defeated",
+        "Ladros hit you three times.",
+        listPrepend(
+          overlay_button("game-retry", "Try Again", Msg$GameTryAgain$const),
+          listPrepend(
+            overlay_button("game-reset", "Reset", Msg$GameReset$const),
+            $List$Empty$const,
+          ),
+        ),
+      );
     } else if ($1 === "won") {
-      return game_card("victory", "Victory", "You cut Ladros down.");
+      return game_card(
+        "victory",
+        "Victory",
+        "You cut Ladros down.",
+        listPrepend(
+          overlay_button("game-continue", "Continue", Msg$GameContinue$const),
+          listPrepend(
+            overlay_button("game-reset", "Reset", Msg$GameReset$const),
+            $List$Empty$const,
+          ),
+        ),
+      );
     } else if ($1 === "beat") {
-      return game_card("victory", "Beat", "You beat Ladros.");
+      return game_card(
+        "victory",
+        "Beat",
+        "You beat Ladros.",
+        listPrepend(
+          overlay_button("game-continue", "Continue", Msg$GameContinue$const),
+          listPrepend(
+            overlay_button("game-reset", "Reset", Msg$GameReset$const),
+            $List$Empty$const,
+          ),
+        ),
+      );
     } else {
       return $element.none();
     }
@@ -2183,15 +2339,15 @@ export function main() {
       "let_assert",
       FILEPATH,
       "app",
-      1066,
+      1128,
       "main",
       "Pattern match failed, no pattern matched the value.",
       {
         value: $,
-        start: 31820,
-        end: 31869,
-        pattern_start: 31831,
-        pattern_end: 31836
+        start: 33458,
+        end: 33507,
+        pattern_start: 33469,
+        pattern_end: 33474
       }
     )
   }

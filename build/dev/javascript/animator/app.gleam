@@ -112,8 +112,8 @@ pub type Model {
     game_status: String,
     hearts: Int,
     hits: Int,
-    // Difficulty stacks a faster round after each win. A loss retries that
-    // round. Off leaves the fight as it is.
+    // Difficulty stacks a faster round after Continue. Try Again replays the
+    // round you lost. Off leaves the fight unscaled.
     hard: Bool,
     round: Int,
   )
@@ -153,6 +153,8 @@ pub type Msg {
   EnterGame
   GameReport(String, Int, Int, Int)
   GameReset
+  GameContinue
+  GameTryAgain
   ToggleHard
 }
 
@@ -586,6 +588,49 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
       effect.from(fn(_) { game.reset() }),
     )
 
+    // The fight reports the new round, hearts, and hits once it restarts.
+    GameContinue ->
+      case model.game_status {
+        "won" | "beat" -> {
+          let round = case model.hard {
+            True -> model.round + 1
+            False -> 1
+          }
+          #(
+            Model(
+              ..model,
+              game_status: "play",
+              hearts: 3,
+              hits: 0,
+              round: round,
+            ),
+            effect.from(fn(_) { game.continue_round() }),
+          )
+        }
+        _ -> #(model, effect.none())
+      }
+
+    GameTryAgain ->
+      case model.game_status {
+        "lost" -> {
+          let round = case model.hard {
+            True -> model.round
+            False -> 1
+          }
+          #(
+            Model(
+              ..model,
+              game_status: "play",
+              hearts: 3,
+              hits: 0,
+              round: round,
+            ),
+            effect.from(fn(_) { game.try_again() }),
+          )
+        }
+        _ -> #(model, effect.none())
+      }
+
     ToggleHard -> {
       let hard = !model.hard
       #(Model(..model, hard: hard), effect.from(fn(_) { game.set_hard(hard) }))
@@ -950,10 +995,7 @@ fn view_game_reset() -> Element(Msg) {
       attr.type_("button"),
       attr.attribute("data-test-id", "reset-game"),
       attr.attribute("aria-label", "Reset"),
-      attr.attribute(
-        "title",
-        "Back to round 1. Clears the stacked speeds.",
-      ),
+      attr.attribute("title", "Back to round 1. Clears the stacked speeds."),
       event.on_click(GameReset),
     ],
     [reset_icon(), html.span([attr.class("btn-label")], [html.text("Reset")])],
@@ -977,7 +1019,7 @@ fn view_difficulty(model: Model) -> Element(Msg) {
       attr.attribute("aria-checked", pressed),
       attr.attribute(
         "title",
-        "After each win, the next round is faster. A loss retries this round. Caps at round 10.",
+        "Continue after a win starts a faster round. Try Again replays this round. Caps at round 10.",
       ),
       event.on_click(ToggleHard),
     ],
@@ -1013,28 +1055,48 @@ fn pip_row(filled: Int, left: Int) -> String {
 fn view_game_overlay(model: Model) -> Element(Msg) {
   case model.mode, model.game_status {
     Game, "lost" ->
-      game_card("defeated", "Defeated", "Ladros hit you three times.")
-    Game, "won" -> game_card("victory", "Victory", "You cut Ladros down.")
-    Game, "beat" -> game_card("victory", "Beat", "You beat Ladros.")
+      game_card("defeated", "Defeated", "Ladros hit you three times.", [
+        overlay_button("game-retry", "Try Again", GameTryAgain),
+        overlay_button("game-reset", "Reset", GameReset),
+      ])
+    Game, "won" ->
+      game_card("victory", "Victory", "You cut Ladros down.", [
+        overlay_button("game-continue", "Continue", GameContinue),
+        overlay_button("game-reset", "Reset", GameReset),
+      ])
+    Game, "beat" ->
+      game_card("victory", "Beat", "You beat Ladros.", [
+        overlay_button("game-continue", "Continue", GameContinue),
+        overlay_button("game-reset", "Reset", GameReset),
+      ])
     _, _ -> element.none()
   }
 }
 
-fn game_card(kind: String, title: String, detail: String) -> Element(Msg) {
+fn game_card(
+  kind: String,
+  title: String,
+  detail: String,
+  actions: List(Element(Msg)),
+) -> Element(Msg) {
   html.div([attr.class("game-overlay")], [
     html.div([attr.class("game-card " <> kind)], [
       html.h2([attr.class("game-card-title")], [html.text(title)]),
       html.p([attr.class("game-card-detail")], [html.text(detail)]),
-      html.button(
-        [
-          attr.class("transport-btn reset-btn game-reset"),
-          attr.type_("button"),
-          event.on_click(GameReset),
-        ],
-        [html.text("Reset")],
-      ),
+      html.div([attr.class("game-card-actions")], actions),
     ]),
   ])
+}
+
+fn overlay_button(class_name: String, label: String, msg: Msg) -> Element(Msg) {
+  html.button(
+    [
+      attr.class("transport-btn reset-btn " <> class_name),
+      attr.type_("button"),
+      event.on_click(msg),
+    ],
+    [html.text(label)],
+  )
 }
 
 fn view_reveal_code(model: Model) -> Element(Msg) {
