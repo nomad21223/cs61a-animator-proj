@@ -421,6 +421,54 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
   color: #8a8070;
   font-size: 12px;
 }
+.difficulty-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #c8b898;
+  font: 13px system-ui, sans-serif;
+  cursor: pointer;
+}
+.difficulty-knob {
+  position: relative;
+  display: inline-block;
+  width: 36px;
+  height: 20px;
+  border: 1px solid #4a4a8a;
+  border-radius: 999px;
+  background: #1a1a2e;
+}
+.difficulty-knob::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #c8b898;
+}
+.difficulty-switch.is-on .difficulty-knob {
+  background: #e8d8b0;
+  border-color: #e8d8b0;
+}
+.difficulty-switch.is-on .difficulty-knob::after {
+  transform: translateX(16px);
+  background: #1a1a2e;
+}
+.difficulty-switch:focus-visible {
+  outline: 2px solid #e8d8b0;
+  outline-offset: 3px;
+}
+.game-round {
+  color: #f3d78c;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+}
 
 .game-overlay {
   position: absolute;

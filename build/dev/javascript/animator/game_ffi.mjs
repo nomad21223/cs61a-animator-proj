@@ -3,6 +3,10 @@
 // then plants and releases a burst of curving beams all at once.
 // The loop draws straight to #game-canvas in the same 1000-unit world as the
 // drawing canvas, with no perspective: both figures stay the same size.
+//
+// Difficulty off is this fight unchanged. Difficulty on stacks a faster round
+// after each win, through round 10. Round 10 is 1.5× round 9 for Ladros's
+// movement and attack rate, then later rounds stay there.
 
 let canvas = null;
 let ctx = null;
@@ -32,6 +36,11 @@ const DIM = 0.4;
 const IFRAMES = 0.62;
 const HITS_TO_WIN = 5;
 const HEARTS = 3;
+const BEAT_WAIT = 3;
+const ROUND_CAP = 10;
+const TELE_FROM_ROUND = 5;
+const TELE_EVERY = 5;
+const TELE_EVERY_CAP = 2.5;
 const VOLLEY = 16;
 const STRAIGHT_SPEED = 1260;
 const CURVE_SPEED = 260;
@@ -79,22 +88,56 @@ let volleyCd;
 let shots;
 let sparks;
 let time;
+let hard = false;
+let round = 1;
+let beatLeft = 0;
+let teleCd = TELE_EVERY;
 
-function boot() {
+// Wins stack by multiplying the round so far. Round 1 is 1×. The last stack is
+// round 10. On that round Ladros's movement and attack rate are 1.5× round 9,
+// not the usual +30% / +10%. Player speed and projectile speed still take the
+// usual step, then freeze. Past round 10 nothing grows.
+function pace() {
+  if (!hard) return { ladros: 1, player: 1, attack: 1, shot: 1, teleEvery: 0 };
+  const r = Math.min(Math.max(round, 1), ROUND_CAP);
+  const stacks = r - 1;
+  let ladros = Math.pow(1.3, stacks);
+  let attack = Math.pow(1.1, stacks);
+  if (r >= ROUND_CAP) {
+    ladros = Math.pow(1.3, ROUND_CAP - 2) * 1.5;
+    attack = Math.pow(1.1, ROUND_CAP - 2) * 1.5;
+  }
+  let teleEvery = 0;
+  if (r >= ROUND_CAP) teleEvery = TELE_EVERY_CAP;
+  else if (r >= TELE_FROM_ROUND) teleEvery = TELE_EVERY;
+  return {
+    ladros,
+    player: Math.pow(1.15, stacks),
+    attack,
+    shot: Math.pow(1.3, stacks),
+    teleEvery,
+  };
+}
+
+function boot(keepRound) {
+  if (!keepRound) round = 1;
+  const rates = pace();
   asta = { x: -170, y: 30, vx: 0, vy: 0, iframes: 0 };
-  ladros = { x: 170, y: -20, vx: 0, vy: 0, dim: 0 };
+  ladros = { x: 170, y: -20, vx: 0, vy: 0, dim: 0, tele: 0 };
   hearts = HEARTS;
   hits = 0;
   status = "play";
   swingT = 0;
   swingCd = 0;
   swingLanded = false;
-  attackCd = 0.85;
+  beatLeft = 0;
+  attackCd = 0.85 / rates.attack;
   pattern = "hunt";
-  patternT = 2.5;
+  patternT = 2.5 / rates.attack;
   strafe = 1;
   volleyLeft = 0;
   volleyCd = 0;
+  teleCd = rates.teleEvery > 0 ? rates.teleEvery : TELE_EVERY;
   shots = [];
   sparks = [];
   time = 0;
@@ -122,6 +165,17 @@ export function stop() {
 
 export function reset() {
   boot();
+}
+
+export function setHard(on) {
+  hard = !!on;
+  const every = pace().teleEvery;
+  teleCd = every > 0 ? every : TELE_EVERY;
+  if (!hard && status === "beat") {
+    status = "won";
+    beatLeft = 0;
+    emit();
+  }
 }
 
 function listen() {
@@ -188,10 +242,10 @@ function startSwing() {
 }
 
 function emit() {
-  const key = status + ":" + hearts + ":" + hits;
+  const key = status + ":" + hearts + ":" + hits + ":" + round;
   if (key === lastReport) return;
   lastReport = key;
-  if (reportTo) reportTo(status, hearts, hits);
+  if (reportTo) reportTo(status, hearts, hits, round);
 }
 
 function damp(v, target, dt, k) {
@@ -211,10 +265,11 @@ function beginBarrage() {
 }
 
 function beginHunt() {
+  const rates = pace();
   pattern = "hunt";
-  patternT = 3.2 + Math.random() * 0.8;
+  patternT = (3.2 + Math.random() * 0.8) / rates.attack;
   volleyLeft = 0;
-  attackCd = 0.35;
+  attackCd = 0.35 / rates.attack;
   strafe = Math.random() < 0.5 ? -1 : 1;
 }
 
@@ -241,27 +296,36 @@ function hurtLadros() {
   ladros.vx = (dx / d) * 320;
   ladros.vy = (dy / d) * 320;
   sparks.push({ x: ladros.x, y: ladros.y, life: 0.18, kind: "hit" });
-  if (hits >= HITS_TO_WIN) status = "won";
+  if (hits >= HITS_TO_WIN) {
+    if (hard) {
+      status = "beat";
+      beatLeft = BEAT_WAIT;
+    } else {
+      status = "won";
+    }
+  }
   emit();
 }
 
 function fireStraight() {
+  const rates = pace();
   const dx = asta.x - ladros.x;
   const dy = asta.y - ladros.y;
   shots.push({
     x: ladros.x,
     y: ladros.y,
     ang: Math.atan2(dy, dx),
-    speed: STRAIGHT_SPEED,
+    speed: STRAIGHT_SPEED * rates.shot,
     phase: "fly",
     t: 0,
     kind: "straight",
     life: 1.4,
   });
-  attackCd = 0.72 + Math.random() * 0.28;
+  attackCd = (0.72 + Math.random() * 0.28) / rates.attack;
 }
 
 function fireCurveBurst() {
+  const rates = pace();
   const n = volleyLeft;
   const base = Math.atan2(asta.y - ladros.y, asta.x - ladros.x);
   const spread = Math.PI;
@@ -274,7 +338,7 @@ function fireCurveBurst() {
       x,
       y,
       ang,
-      speed: CURVE_SPEED,
+      speed: CURVE_SPEED * rates.shot,
       phase: "fly",
       t: 0,
       kind: "homing",
@@ -287,6 +351,7 @@ function fireCurveBurst() {
 }
 
 function moveLadros(dt) {
+  const rates = pace();
   if (pattern === "barrage") {
     ladros.vx = damp(ladros.vx, 0, dt, 4);
     ladros.vy = damp(ladros.vy, 0, dt, 4);
@@ -300,8 +365,9 @@ function moveLadros(dt) {
     const dx = tx - ladros.x;
     const dy = ty - ladros.y;
     const d = Math.hypot(dx, dy) || 1;
-    ladros.vx = damp(ladros.vx, (dx / d) * LADROS_SPEED, dt, 4.6);
-    ladros.vy = damp(ladros.vy, (dy / d) * LADROS_SPEED, dt, 4.6);
+    const speed = LADROS_SPEED * rates.ladros;
+    ladros.vx = damp(ladros.vx, (dx / d) * speed, dt, 4.6);
+    ladros.vy = damp(ladros.vy, (dy / d) * speed, dt, 4.6);
     if (ladros.dim <= 0 && attackCd <= 0 && dist > 120 && dist < 460) fireStraight();
   }
   ladros.x = clamp(ladros.x + ladros.vx * dt, X_MIN, X_MAX);
@@ -321,7 +387,7 @@ function updateShots(dt) {
       }
       if (s.t > 0.22) {
         s.phase = "fly";
-        s.speed = STRAIGHT_SPEED;
+        s.speed = STRAIGHT_SPEED * pace().shot;
       }
       keep.push(s);
       continue;
@@ -374,13 +440,67 @@ function aimHitsPlayer(s) {
   return Math.hypot(asta.x - px, asta.y - py) < 22;
 }
 
+function teleportLadros() {
+  const oldX = ladros.x;
+  const oldY = ladros.y;
+  let x = oldX;
+  let y = oldY;
+  for (let i = 0; i < 16; i++) {
+    const nx = X_MIN + Math.random() * (X_MAX - X_MIN);
+    const ny = Y_MIN + Math.random() * (Y_MAX - Y_MIN);
+    const fromAsta = Math.hypot(nx - asta.x, ny - asta.y);
+    const fromOld = Math.hypot(nx - oldX, ny - oldY);
+    if (fromAsta >= 180 && fromOld >= 160) {
+      x = nx;
+      y = ny;
+      break;
+    }
+  }
+  if (x === oldX && y === oldY) {
+    x = clamp(oldX + (oldX < 0 ? 260 : -260), X_MIN, X_MAX);
+    y = clamp(oldY + (oldY < 0 ? 200 : -200), Y_MIN, Y_MAX);
+  }
+  sparks.push({ x: oldX, y: oldY, life: 0.45, kind: "tele" });
+  ladros.x = x;
+  ladros.y = y;
+  ladros.vx = 0;
+  ladros.vy = 0;
+  ladros.tele = 0.35;
+  sparks.push({ x, y, life: 0.45, kind: "tele" });
+}
+
+function maybeTeleport(dt) {
+  const every = pace().teleEvery;
+  if (every <= 0) return;
+  teleCd -= dt;
+  let hops = 0;
+  while (teleCd <= 0 && hops < 4) {
+    teleportLadros();
+    teleCd += every;
+    hops += 1;
+  }
+  if (teleCd <= 0) teleCd = every;
+}
+
+function startNextRound() {
+  round += 1;
+  boot(true);
+}
+
 function update(dt) {
+  if (status === "beat") {
+    beatLeft -= dt;
+    // A sliver of leftover time is the wait finishing, not another round.
+    if (beatLeft <= 0.001) startNextRound();
+    return;
+  }
   if (status !== "play") return;
   time += dt;
   swingCd = Math.max(0, swingCd - dt);
   if (swingT > 0) swingT = Math.max(0, swingT - dt);
   asta.iframes = Math.max(0, asta.iframes - dt);
   ladros.dim = Math.max(0, ladros.dim - dt);
+  ladros.tele = Math.max(0, ladros.tele - dt);
   attackCd = Math.max(0, attackCd - dt);
   patternT -= dt;
   if (patternT <= 0) {
@@ -391,12 +511,14 @@ function update(dt) {
   let ix = (keys.has("d") ? 1 : 0) - (keys.has("a") ? 1 : 0);
   let iy = (keys.has("s") ? 1 : 0) - (keys.has("w") ? 1 : 0);
   const mag = Math.hypot(ix, iy) || 1;
-  asta.vx = damp(asta.vx, (ix / mag) * SPEED, dt, 14);
-  asta.vy = damp(asta.vy, (iy / mag) * SPEED, dt, 14);
+  const run = SPEED * pace().player;
+  asta.vx = damp(asta.vx, (ix / mag) * run, dt, 14);
+  asta.vy = damp(asta.vy, (iy / mag) * run, dt, 14);
   asta.x = clamp(asta.x + asta.vx * dt, X_MIN, X_MAX);
   asta.y = clamp(asta.y + asta.vy * dt, Y_MIN, Y_MAX);
 
   moveLadros(dt);
+  maybeTeleport(dt);
 
   const gapX = asta.x - ladros.x;
   const gapY = asta.y - ladros.y;
@@ -427,8 +549,9 @@ function frame(ts) {
     looping = false;
     return;
   }
-  const dt = Math.min(0.05, (ts - lastTs) / 1000);
+  const raw = Math.max(0, (ts - lastTs) / 1000);
   lastTs = ts;
+  const dt = status === "beat" ? raw : Math.min(0.05, raw);
   update(dt);
   draw();
   requestAnimationFrame(frame);
@@ -701,6 +824,13 @@ function drawLadros() {
   ink(x, y, dir, -14, -16, -46, 6, edge, fill, 4);
   ink(x, y, 1, -16, 18, -22, 70, edge, fill, 5);
   ink(x, y, 1, 14, 18, 20, 72, edge, fill, 5);
+  if (ladros.tele > 0) {
+    ctx.beginPath();
+    ctx.arc(x, y, 92, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(120, 210, 255, 0.9)";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+  }
   if (pattern === "barrage" && status === "play") {
     const pulse = 0.35 + 0.65 * Math.abs(Math.sin(time * 10));
     ctx.beginPath();
@@ -738,6 +868,15 @@ function drawShots() {
 
 function drawSparks() {
   for (const s of sparks) {
+    if (s.kind === "tele") {
+      const k = Math.max(0, s.life / 0.45);
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 26 + (1 - k) * 52, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(120, 210, 255," + (0.35 + 0.65 * k) + ")";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      continue;
+    }
     const edge = s.kind === "block" ? "#ff1a1a" : "#fff1c4";
     const fill = s.kind === "block" ? "#14080c" : "#ffd27a";
     bolt(s.x - 18, s.y - 10, s.x + 16, s.y + 8, edge, fill, 4);
@@ -813,6 +952,7 @@ export function tickForTest(dt, opts = {}) {
   }
   if (opts.clearDim) ladros.dim = 0;
   if (opts.clearIframes) asta.iframes = 0;
+  if (opts.clearShots) shots = [];
   if (opts.swing) startSwing();
   if (opts.shot) {
     shots.push({
@@ -827,6 +967,7 @@ export function tickForTest(dt, opts = {}) {
     });
   }
   update(dt);
+  const rates = pace();
   return {
     hearts,
     hits,
@@ -836,10 +977,23 @@ export function tickForTest(dt, opts = {}) {
     ay: asta.y,
     lx: ladros.x,
     ly: ladros.y,
+    avx: asta.vx,
+    avy: asta.vy,
     lvx: ladros.vx,
     lvy: ladros.vy,
     swing: swingT,
     pattern,
+    round,
+    hard,
+    beatLeft,
+    teleCd,
+    attackCd,
+    playerMul: rates.player,
+    ladrosMul: rates.ladros,
+    attackMul: rates.attack,
+    shotMul: rates.shot,
+    teleEvery: rates.teleEvery,
+    shotSpeed: shots.length ? shots[shots.length - 1].speed : 0,
     shots: shots.length,
     homing: shots.filter((s) => s.kind === "homing").length,
     straight: shots.filter((s) => s.kind === "straight").length,
@@ -847,5 +1001,29 @@ export function tickForTest(dt, opts = {}) {
       if (!s.path || !s.path.length) return n;
       return Math.max(n, Math.hypot(s.x - s.path[0].x, s.y - s.path[0].y));
     }, 0),
+  };
+}
+
+export function snapshot() {
+  const rates = pace();
+  return {
+    status,
+    hearts,
+    hits,
+    round,
+    hard,
+    ax: asta ? asta.x : 0,
+    ay: asta ? asta.y : 0,
+    lx: ladros ? ladros.x : 0,
+    ly: ladros ? ladros.y : 0,
+    playerMul: rates.player,
+    ladrosMul: rates.ladros,
+    attackMul: rates.attack,
+    shotMul: rates.shot,
+    teleEvery: rates.teleEvery,
+    teleCd,
+    beatLeft,
+    attackCd,
+    shots: shots ? shots.length : 0,
   };
 }

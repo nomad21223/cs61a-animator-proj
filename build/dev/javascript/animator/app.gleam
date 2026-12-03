@@ -28,10 +28,11 @@ import shape.{type Path}
 pub const public_url = "https://nomad21223.github.io/cs61a-animator-proj/"
 
 /// Set to True if you would like your app's URL included in the course gallery.
-pub const include_app_in_gallery = False
+pub const include_app_in_gallery = True
 
 /// A link to your video from Problem 14, which anyone with the link can watch.
-pub const video_url = ""
+pub const video_url =
+  "https://drive.google.com/file/d/1KrGPX5vNvLKpqpCIFFvz1N9vJp_sIHFF/view?usp=sharing"
 
 /// Set to True if you would like your video included in the course gallery.
 pub const include_video_in_gallery = False
@@ -82,10 +83,13 @@ pub type Model {
     menu_epoch: Int,
     // Drawing is the animator. Game is the fight you play as Asta.
     mode: Mode,
-    // "play", "won", or "lost". Hearts left, and hits Ladros has taken.
+    // "play", "won", "lost", or "beat". Hearts left, and hits Ladros has taken.
     game_status: String,
     hearts: Int,
     hits: Int,
+    // Difficulty stacks a faster round after each win. Off leaves the fight as it is.
+    hard: Bool,
+    round: Int,
   )
 }
 
@@ -114,8 +118,9 @@ pub type Msg {
 
   EnterDrawing
   EnterGame
-  GameReport(String, Int, Int)
+  GameReport(String, Int, Int, Int)
   GameReset
+  ToggleHard
 }
 
 // ── Init ───────────────────────────────────────────────────────────────────────
@@ -137,6 +142,8 @@ pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
       game_status: "play",
       hearts: 3,
       hits: 0,
+      hard: False,
+      round: 1,
     ),
     // Effects that happen automatically at the start go here.
     effect.batch([
@@ -400,29 +407,42 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
             game_status: "play",
             hearts: 3,
             hits: 0,
+            round: 1,
           ),
           effect.from(fn(dispatch) {
             render.set_speed(0.0)
-            game.start(fn(status, hearts, hits) {
-              dispatch(GameReport(status, hearts, hits))
+            game.start(fn(status, hearts, hits, round) {
+              dispatch(GameReport(status, hearts, hits, round))
             })
+            game.set_hard(model.hard)
           }),
         )
       }
 
-    GameReport(status, hearts, hits) ->
+    GameReport(status, hearts, hits, round) ->
       case model.mode {
         Drawing -> #(model, effect.none())
         Game -> #(
-          Model(..model, game_status: status, hearts: hearts, hits: hits),
+          Model(
+            ..model,
+            game_status: status,
+            hearts: hearts,
+            hits: hits,
+            round: round,
+          ),
           effect.none(),
         )
       }
 
     GameReset -> #(
-      Model(..model, game_status: "play", hearts: 3, hits: 0),
+      Model(..model, game_status: "play", hearts: 3, hits: 0, round: 1),
       effect.from(fn(_) { game.reset() }),
     )
+
+    ToggleHard -> {
+      let hard = !model.hard
+      #(Model(..model, hard: hard), effect.from(fn(_) { game.set_hard(hard) }))
+    }
   }
 }
 
@@ -716,16 +736,58 @@ fn view_game_bar(model: Model) -> Element(Msg) {
   html.div([attr.class("game-bar"), attr.attribute("role", "status")], [
     html.span([attr.class("hearts")], [
       html.span([attr.class("control-name")], [html.text("Asta")]),
-      html.span([attr.class("heart-marks")], [html.text(heart_row(model.hearts, 3))]),
+      html.span([attr.class("heart-marks")], [
+        html.text(heart_row(model.hearts, 3)),
+      ]),
     ]),
     html.span([attr.class("ladros-pips")], [
       html.span([attr.class("control-name")], [html.text("Ladros")]),
-      html.span([attr.class("pip-marks")], [html.text(pip_row(5 - model.hits, 5))]),
+      html.span([attr.class("pip-marks")], [
+        html.text(pip_row(5 - model.hits, 5)),
+      ]),
     ]),
     html.span([attr.class("game-hint")], [
-      html.text("W or ↑ up, S or ↓ down, A or ← left, D or → right, Space swings"),
+      html.text(
+        "W or ↑ up, S or ↓ down, A or ← left, D or → right, Space swings",
+      ),
     ]),
+    view_difficulty(model),
+    case model.hard {
+      True ->
+        html.span([attr.class("game-round")], [
+          html.text("Round " <> int.to_string(model.round)),
+        ])
+      False -> element.none()
+    },
   ])
+}
+
+fn view_difficulty(model: Model) -> Element(Msg) {
+  let class_name = case model.hard {
+    True -> "difficulty-switch is-on"
+    False -> "difficulty-switch"
+  }
+  let pressed = case model.hard {
+    True -> "true"
+    False -> "false"
+  }
+  html.button(
+    [
+      attr.class(class_name),
+      attr.type_("button"),
+      attr.attribute("role", "switch"),
+      attr.attribute("aria-checked", pressed),
+      attr.attribute(
+        "title",
+        "After each win, the next round is faster. Caps at round 10.",
+      ),
+      event.on_click(ToggleHard),
+    ],
+    [
+      html.span([attr.class("difficulty-knob")], []),
+      html.span([attr.class("control-name")], [html.text("Difficulty")]),
+    ],
+  )
 }
 
 fn heart_row(filled: Int, left: Int) -> String {
@@ -753,17 +815,9 @@ fn pip_row(filled: Int, left: Int) -> String {
 fn view_game_overlay(model: Model) -> Element(Msg) {
   case model.mode, model.game_status {
     Game, "lost" ->
-      game_card(
-        "defeated",
-        "Defeated",
-        "Ladros hit you three times.",
-      )
-    Game, "won" ->
-      game_card(
-        "victory",
-        "Victory",
-        "You cut Ladros down.",
-      )
+      game_card("defeated", "Defeated", "Ladros hit you three times.")
+    Game, "won" -> game_card("victory", "Victory", "You cut Ladros down.")
+    Game, "beat" -> game_card("victory", "Beat", "You beat Ladros.")
     _, _ -> element.none()
   }
 }
