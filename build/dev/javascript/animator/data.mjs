@@ -156,15 +156,15 @@ function resolve_current(drawings, current) {
         "let_assert",
         FILEPATH,
         "data",
-        258,
+        260,
         "resolve_current",
         "Pattern match failed, no pattern matched the value.",
         {
           value: drawings,
-          start: 8785,
-          end: 8829,
-          pattern_start: 8796,
-          pattern_end: 8818
+          start: 8965,
+          end: 9009,
+          pattern_start: 8976,
+          pattern_end: 8998
         }
       )
     } else {

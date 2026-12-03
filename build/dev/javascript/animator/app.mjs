@@ -33,7 +33,7 @@ import * as $shape from "./shape.mjs";
 const FILEPATH = "src/app.gleam";
 
 export class Model extends $CustomType {
-  constructor(source, code_open, error, shape_slider, speed, paused, library, menu_epoch, mode, game_status, hearts, hits) {
+  constructor(source, code_open, error, shape_slider, speed, paused, library, menu_epoch, mode, game_status, hearts, hits, hard, round) {
     super();
     this.source = source;
     this.code_open = code_open;
@@ -47,9 +47,11 @@ export class Model extends $CustomType {
     this.game_status = game_status;
     this.hearts = hearts;
     this.hits = hits;
+    this.hard = hard;
+    this.round = round;
   }
 }
-export const Model$Model = (source, code_open, error, shape_slider, speed, paused, library, menu_epoch, mode, game_status, hearts, hits) =>
+export const Model$Model = (source, code_open, error, shape_slider, speed, paused, library, menu_epoch, mode, game_status, hearts, hits, hard, round) =>
   new Model(source,
   code_open,
   error,
@@ -61,7 +63,9 @@ export const Model$Model = (source, code_open, error, shape_slider, speed, pause
   mode,
   game_status,
   hearts,
-  hits);
+  hits,
+  hard,
+  round);
 export const Model$isModel = (value) => value instanceof Model;
 export const Model$Model$source = (value) => value.source;
 export const Model$Model$0 = (value) => value.source;
@@ -87,6 +91,10 @@ export const Model$Model$hearts = (value) => value.hearts;
 export const Model$Model$10 = (value) => value.hearts;
 export const Model$Model$hits = (value) => value.hits;
 export const Model$Model$11 = (value) => value.hits;
+export const Model$Model$hard = (value) => value.hard;
+export const Model$Model$12 = (value) => value.hard;
+export const Model$Model$round = (value) => value.round;
+export const Model$Model$13 = (value) => value.round;
 
 export class Drawing extends $CustomType {}
 export const Mode$Drawing$const = new Drawing();
@@ -184,23 +192,31 @@ export const Msg$EnterGame = () => Msg$EnterGame$const;
 export const Msg$isEnterGame = (value) => value instanceof EnterGame;
 
 export class GameReport extends $CustomType {
-  constructor($0, $1, $2) {
+  constructor($0, $1, $2, $3) {
     super();
     this[0] = $0;
     this[1] = $1;
     this[2] = $2;
+    this[3] = $3;
   }
 }
-export const Msg$GameReport = ($0, $1, $2) => new GameReport($0, $1, $2);
+export const Msg$GameReport = ($0, $1, $2, $3) =>
+  new GameReport($0, $1, $2, $3);
 export const Msg$isGameReport = (value) => value instanceof GameReport;
 export const Msg$GameReport$0 = (value) => value[0];
 export const Msg$GameReport$1 = (value) => value[1];
 export const Msg$GameReport$2 = (value) => value[2];
+export const Msg$GameReport$3 = (value) => value[3];
 
 export class GameReset extends $CustomType {}
 export const Msg$GameReset$const = new GameReset();
 export const Msg$GameReset = () => Msg$GameReset$const;
 export const Msg$isGameReset = (value) => value instanceof GameReset;
+
+export class ToggleHard extends $CustomType {}
+export const Msg$ToggleHard$const = new ToggleHard();
+export const Msg$ToggleHard = () => Msg$ToggleHard$const;
+export const Msg$isToggleHard = (value) => value instanceof ToggleHard;
 
 const stroke_color = "#e8d8b0";
 
@@ -229,12 +245,12 @@ export const public_url = "https://nomad21223.github.io/cs61a-animator-proj/";
 /**
  * Set to True if you would like your app's URL included in the course gallery.
  */
-export const include_app_in_gallery = false;
+export const include_app_in_gallery = true;
 
 /**
  * A link to your video from Problem 14, which anyone with the link can watch.
  */
-export const video_url = "";
+export const video_url = "https://drive.google.com/file/d/1KrGPX5vNvLKpqpCIFFvz1N9vJp_sIHFF/view?usp=sharing";
 
 /**
  * Set to True if you would like your video included in the course gallery.
@@ -258,6 +274,8 @@ export function init(_) {
       "play",
       3,
       0,
+      false,
+      1,
     ),
     $effect.batch(
       listPrepend(
@@ -354,6 +372,8 @@ function apply_source(model, source, clear_on_error, remount) {
     model.game_status,
     model.hearts,
     model.hits,
+    model.hard,
+    model.round,
   );
   let _block;
   let $1 = run_source(model$1.shape_slider, source);
@@ -373,6 +393,8 @@ function apply_source(model, source, clear_on_error, remount) {
         model$1.game_status,
         model$1.hearts,
         model$1.hits,
+        model$1.hard,
+        model$1.round,
       ),
       show_drawing(paths, rate_of(model$1), true),
     ];
@@ -399,6 +421,8 @@ function apply_source(model, source, clear_on_error, remount) {
         model$1.game_status,
         model$1.hearts,
         model$1.hits,
+        model$1.hard,
+        model$1.round,
       ),
       draw,
     ];
@@ -447,6 +471,8 @@ function open_named(model, name) {
           model.game_status,
           model.hearts,
           model.hits,
+          model.hard,
+          model.round,
         ),
         source,
         true,
@@ -492,6 +518,8 @@ export function update(model, msg) {
         model.game_status,
         model.hearts,
         model.hits,
+        model.hard,
+        model.round,
       ),
       $effect.none(),
     ];
@@ -518,6 +546,8 @@ export function update(model, msg) {
             model.game_status,
             model.hearts,
             model.hits,
+            model.hard,
+            model.round,
           ),
           show_drawing(paths, rate_of(model), false),
         ];
@@ -537,6 +567,8 @@ export function update(model, msg) {
             model.game_status,
             model.hearts,
             model.hits,
+            model.hard,
+            model.round,
           ),
           $effect.none(),
         ];
@@ -573,6 +605,8 @@ export function update(model, msg) {
           model.game_status,
           model.hearts,
           model.hits,
+          model.hard,
+          model.round,
         ),
         $effect.from((_) => { return $render.set_speed(send); }),
       ];
@@ -604,6 +638,8 @@ export function update(model, msg) {
           model.game_status,
           model.hearts,
           model.hits,
+          model.hard,
+          model.round,
         ),
         $effect.from((_) => { return $render.set_speed(speed); }),
       ];
@@ -622,6 +658,8 @@ export function update(model, msg) {
           model.game_status,
           model.hearts,
           model.hits,
+          model.hard,
+          model.round,
         ),
         $effect.from((_) => { return $render.set_speed(0.0); }),
       ];
@@ -662,6 +700,8 @@ export function update(model, msg) {
           model.game_status,
           model.hearts,
           model.hits,
+          model.hard,
+          model.round,
         ),
         $effect.none(),
       ];
@@ -684,6 +724,8 @@ export function update(model, msg) {
             model.game_status,
             model.hearts,
             model.hits,
+            model.hard,
+            model.round,
           ),
           $effect.none(),
         ];
@@ -702,6 +744,8 @@ export function update(model, msg) {
             model.game_status,
             model.hearts,
             model.hits,
+            model.hard,
+            model.round,
           ),
           source,
           true,
@@ -731,6 +775,8 @@ export function update(model, msg) {
           model.game_status,
           model.hearts,
           model.hits,
+          model.hard,
+          model.round,
         ),
         $effect.from(
           (_) => {
@@ -757,15 +803,18 @@ export function update(model, msg) {
           "play",
           3,
           0,
+          model.hard,
+          1,
         ),
         $effect.from(
           (dispatch) => {
             $render.set_speed(0.0);
-            return $game.start(
-              (status, hearts, hits) => {
-                return dispatch(new GameReport(status, hearts, hits));
+            $game.start(
+              (status, hearts, hits, round) => {
+                return dispatch(new GameReport(status, hearts, hits, round));
               },
             );
+            return $game.set_hard(model.hard);
           },
         ),
       ];
@@ -776,6 +825,7 @@ export function update(model, msg) {
     let status = msg[0];
     let hearts = msg[1];
     let hits = msg[2];
+    let round = msg[3];
     let $ = model.mode;
     if ($ instanceof Drawing) {
       return [model, $effect.none()];
@@ -794,11 +844,13 @@ export function update(model, msg) {
           status,
           hearts,
           hits,
+          model.hard,
+          round,
         ),
         $effect.none(),
       ];
     }
-  } else {
+  } else if (msg instanceof GameReset) {
     return [
       new Model(
         model.source,
@@ -813,8 +865,31 @@ export function update(model, msg) {
         "play",
         3,
         0,
+        model.hard,
+        1,
       ),
       $effect.from((_) => { return $game.reset(); }),
+    ];
+  } else {
+    let hard = !model.hard;
+    return [
+      new Model(
+        model.source,
+        model.code_open,
+        model.error,
+        model.shape_slider,
+        model.speed,
+        model.paused,
+        model.library,
+        model.menu_epoch,
+        model.mode,
+        model.game_status,
+        model.hearts,
+        model.hits,
+        hard,
+        model.round,
+      ),
+      $effect.from((_) => { return $game.set_hard(hard); }),
     ];
   }
 }
@@ -1127,6 +1202,62 @@ function view_drawing_controls(model) {
   );
 }
 
+function view_difficulty(model) {
+  let _block;
+  let $ = model.hard;
+  if ($) {
+    _block = "difficulty-switch is-on";
+  } else {
+    _block = "difficulty-switch";
+  }
+  let class_name = _block;
+  let _block$1;
+  let $1 = model.hard;
+  if ($1) {
+    _block$1 = "true";
+  } else {
+    _block$1 = "false";
+  }
+  let pressed = _block$1;
+  return $html.button(
+    listPrepend(
+      $attr.class$(class_name),
+      listPrepend(
+        $attr.type_("button"),
+        listPrepend(
+          $attr.attribute("role", "switch"),
+          listPrepend(
+            $attr.attribute("aria-checked", pressed),
+            listPrepend(
+              $attr.attribute(
+                "title",
+                "After each win, the next round is faster. Caps at round 10.",
+              ),
+              listPrepend(
+                $event.on_click(Msg$ToggleHard$const),
+                $List$Empty$const,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+    listPrepend(
+      $html.span(
+        listPrepend($attr.class$("difficulty-knob"), $List$Empty$const),
+        $List$Empty$const,
+      ),
+      listPrepend(
+        $html.span(
+          listPrepend($attr.class$("control-name"), $List$Empty$const),
+          listPrepend($html.text("Difficulty"), $List$Empty$const),
+        ),
+        $List$Empty$const,
+      ),
+    ),
+  );
+}
+
 function pip_row(filled, left) {
   if (left === 0) {
     return "";
@@ -1209,7 +1340,26 @@ function view_game_bar(model) {
               $List$Empty$const,
             ),
           ),
-          $List$Empty$const,
+          listPrepend(
+            view_difficulty(model),
+            listPrepend(
+              (() => {
+                let $ = model.hard;
+                if ($) {
+                  return $html.span(
+                    listPrepend($attr.class$("game-round"), $List$Empty$const),
+                    listPrepend(
+                      $html.text("Round " + $int.to_string(model.round)),
+                      $List$Empty$const,
+                    ),
+                  );
+                } else {
+                  return $element.none();
+                }
+              })(),
+              $List$Empty$const,
+            ),
+          ),
         ),
       ),
     ),
@@ -1336,6 +1486,8 @@ function view_game_overlay(model) {
       return game_card("defeated", "Defeated", "Ladros hit you three times.");
     } else if ($1 === "won") {
       return game_card("victory", "Victory", "You cut Ladros down.");
+    } else if ($1 === "beat") {
+      return game_card("victory", "Beat", "You beat Ladros.");
     } else {
       return $element.none();
     }
@@ -1525,15 +1677,15 @@ export function main() {
       "let_assert",
       FILEPATH,
       "app",
-      814,
+      868,
       "main",
       "Pattern match failed, no pattern matched the value.",
       {
         value: $,
-        start: 24206,
-        end: 24255,
-        pattern_start: 24217,
-        pattern_end: 24222
+        start: 25767,
+        end: 25816,
+        pattern_start: 25778,
+        pattern_end: 25783
       }
     )
   }
