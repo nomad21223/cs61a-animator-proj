@@ -1590,12 +1590,25 @@ function view_reveal_code(model) {
 
 function stage_attributes(model) {
   let class_name = $attr.class$("canvas-stage");
-  let $ = (model.mode instanceof Drawing) && (model.library.current === "witch_forest");
+  let $ = model.mode instanceof Drawing;
   if ($) {
-    return listPrepend(
-      class_name,
-      listPrepend($attr.attribute("data-witch-forest", "1"), $List$Empty$const),
-    );
+    let $1 = model.library.current;
+    if ($1 === "witch_forest") {
+      return listPrepend(
+        class_name,
+        listPrepend(
+          $attr.attribute("data-witch-forest", "1"),
+          $List$Empty$const,
+        ),
+      );
+    } else if ($1 === "froakie_evolution") {
+      return listPrepend(
+        class_name,
+        listPrepend($attr.attribute("data-froakie", "1"), $List$Empty$const),
+      );
+    } else {
+      return listPrepend(class_name, $List$Empty$const);
+    }
   } else {
     return listPrepend(class_name, $List$Empty$const);
   }
@@ -1677,15 +1690,15 @@ export function main() {
       "let_assert",
       FILEPATH,
       "app",
-      868,
+      874,
       "main",
       "Pattern match failed, no pattern matched the value.",
       {
         value: $,
-        start: 25767,
-        end: 25816,
-        pattern_start: 25778,
-        pattern_end: 25783
+        start: 25982,
+        end: 26031,
+        pattern_start: 25993,
+        pattern_end: 25998
       }
     )
   }

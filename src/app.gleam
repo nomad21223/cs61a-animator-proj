@@ -497,13 +497,19 @@ fn view_game_canvas(model: Model) -> Element(Msg) {
   }
 }
 
-// The title card reads this. It is set only while witch_forest is the open
-// drawing, so the card never appears on the other drawings.
+// The title card reads data-witch-forest. The canvas reads data-froakie to
+// give that drawing a hand cursor and a paused shake. Each mark is set only
+// while that drawing is open, so neither shows up on the others.
 fn stage_attributes(model: Model) -> List(attr.Attribute(Msg)) {
   let class_name = attr.class("canvas-stage")
-  case model.mode == Drawing && model.library.current == "witch_forest" {
-    True -> [class_name, attr.attribute("data-witch-forest", "1")]
+  case model.mode == Drawing {
     False -> [class_name]
+    True ->
+      case model.library.current {
+        "witch_forest" -> [class_name, attr.attribute("data-witch-forest", "1")]
+        "froakie_evolution" -> [class_name, attr.attribute("data-froakie", "1")]
+        _ -> [class_name]
+      }
   }
 }
 

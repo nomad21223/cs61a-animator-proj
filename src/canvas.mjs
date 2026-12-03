@@ -19,6 +19,13 @@ let clock = 0; // the drawing's time, in tenths of a second, in [0, endClock]
 let lastTs = 0;
 let running = false;
 let framesWithoutCanvas = 0;
+// Pointer over the froakie drawing. Shake runs only while playback is paused.
+let listening = null;
+let pointer = { inside: false, x: 0, y: 0, over: false };
+let samples = [];
+let shakeAmp = 0;
+let shakeTime = 0;
+let hitGrid = null;
 
 const TENTHS_PER_SECOND = 10;
 // How many frames (about 10 seconds' worth) to wait for the canvas to appear
@@ -46,6 +53,7 @@ export function setDrawing(pathList) {
   // `endClock` is the moment the last path finishes drawing, past which the frame
   // loop holds time still (see frame).
   drawing = { paths, endClock: drawingEndClock(paths) };
+  hitGrid = indexPokemon(paths);
   if (!running) {
     running = true;
     lastTs = performance.now();
@@ -87,6 +95,7 @@ function frame(ts) {
   // a finished drawing.
   clock += dt * rate * TENTHS_PER_SECOND;
   clock = clamp(clock, 0, drawing.endClock);
+  stepShake(dt);
   render();
   requestAnimationFrame(frame);
 }
@@ -118,6 +127,7 @@ function findCanvas() {
     canvas = el;
     ctx = canvas.getContext("2d");
   }
+  listen(el);
   return true;
 }
 
@@ -135,6 +145,9 @@ function render() {
   // fill the canvas and translate (0, 0) to the middle, so positive coordinates
   // run toward the bottom-right corner.
   ctx.setTransform(w / 1000, 0, 0, h / 1000, w / 2, h / 2);
+  // A paused shake nudges the whole figure, hat included, in world units.
+  const nudge = currentNudge();
+  if (nudge.x !== 0 || nudge.y !== 0) ctx.translate(nudge.x, nudge.y);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   for (const p of drawing.paths) {
@@ -153,6 +166,7 @@ function render() {
     }
   }
   syncTitleCard();
+  syncCursor();
 }
 
 // How much of a path is revealed now: its parameter u ∈ [0, 1], advancing
@@ -193,6 +207,268 @@ function drawUpToU(p, u, width) {
   ctx.lineWidth = width;
   ctx.strokeStyle = p.color;
   ctx.stroke();
+}
+
+// Sparkle rays are the only long strokes. Body and hat runs stay under this.
+const RAY_LIMIT = 116;
+const HIT_CELL = 40;
+const HIT_PAD = 8;
+const SHAKE_WINDOW = 520;
+const SHAKE_TRAVEL = 50;
+const SHAKE_REVERSALS = 1;
+
+// Froakie is the open drawing, and the animation canvas is the one on screen.
+function pokeActive() {
+  if (!canvas || canvas.classList.contains("is-hidden")) return false;
+  const stage = canvas.closest(".canvas-stage");
+  return !!(stage && stage.dataset.froakie === "1");
+}
+
+function listen(el) {
+  if (listening === el) return;
+  if (listening) {
+    listening.removeEventListener("pointermove", onPointerMove);
+    listening.removeEventListener("pointerleave", onPointerLeave);
+    listening.removeEventListener("pointerdown", onPointerDown);
+    listening.style.cursor = "";
+  }
+  listening = el;
+  el.addEventListener("pointermove", onPointerMove);
+  el.addEventListener("pointerleave", onPointerLeave);
+  el.addEventListener("pointerdown", onPointerDown);
+}
+
+function onPointerMove(ev) {
+  const world = eventToWorld(ev);
+  if (!world) {
+    pointer.inside = false;
+    samples = [];
+    syncCursor();
+    return;
+  }
+  pointer.inside = true;
+  pointer.x = world.x;
+  pointer.y = world.y;
+  syncCursor();
+  // Playback ignores the pointer. A wiggle made while it plays does not
+  // carry over into the pause that follows.
+  if (!pokeActive() || !paused()) {
+    samples = [];
+    return;
+  }
+  if (!pointer.over) return;
+  const now = performance.now();
+  samples.push({ x: world.x, y: world.y, t: now });
+  const cutoff = now - SHAKE_WINDOW;
+  while (samples.length && samples[0].t < cutoff) samples.shift();
+  if (mouseIsShaking()) beginShake();
+}
+
+function onPointerLeave() {
+  pointer.inside = false;
+  samples = [];
+  syncCursor();
+}
+
+function onPointerDown(ev) {
+  if (ev.button !== 0) return;
+  if (!pokeActive() || !paused() || !drawing) return;
+  const world = eventToWorld(ev);
+  if (!world) return;
+  pointer.inside = true;
+  pointer.x = world.x;
+  pointer.y = world.y;
+  if (hitPokemon(world.x, world.y)) beginShake();
+}
+
+// The pause button and a speed of 0 both stop the clock. Anything else is playing.
+function paused() {
+  return rate === 0;
+}
+
+function eventToWorld(ev) {
+  if (!canvas) return null;
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  const cssX = ev.clientX - rect.left;
+  const cssY = ev.clientY - rect.top;
+  if (cssX < 0 || cssY < 0 || cssX > rect.width || cssY > rect.height) return null;
+  return {
+    x: (cssX / rect.width) * 1000 - 500,
+    y: (cssY / rect.height) * 1000 - 500,
+  };
+}
+
+// Hand over the Pokemon whenever the pointer is on its ink, playing or not.
+// The shake itself is refused while the clock is moving.
+function syncCursor() {
+  if (!canvas) return;
+  pointer.over =
+    pointer.inside && pokeActive() && !!drawing && hitPokemon(pointer.x, pointer.y);
+  const next = pointer.over ? "pointer" : "";
+  if (canvas.style.cursor !== next) canvas.style.cursor = next;
+}
+
+function mouseIsShaking() {
+  if (samples.length < 3) return false;
+  let travel = 0;
+  let reverses = 0;
+  let prevX = 0;
+  let prevY = 0;
+  let hasPrev = false;
+  for (let i = 1; i < samples.length; i++) {
+    const dx = samples[i].x - samples[i - 1].x;
+    const dy = samples[i].y - samples[i - 1].y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 3) continue;
+    travel += dist;
+    if (hasPrev && dx * prevX + dy * prevY < 0) reverses += 1;
+    prevX = dx;
+    prevY = dy;
+    hasPrev = true;
+  }
+  return travel >= SHAKE_TRAVEL && reverses >= SHAKE_REVERSALS;
+}
+
+function beginShake() {
+  if (shakeAmp <= 0) shakeTime = 0;
+  shakeAmp = 42;
+}
+
+function stepShake(dt) {
+  if (!pokeActive() || !paused()) {
+    shakeAmp = 0;
+    return;
+  }
+  if (shakeAmp <= 0) return;
+  shakeTime += dt;
+  shakeAmp *= Math.exp(-dt * 1.8);
+  if (shakeAmp < 0.4) shakeAmp = 0;
+}
+
+function currentNudge() {
+  if (shakeAmp <= 0 || !pokeActive()) return { x: 0, y: 0 };
+  return {
+    x: Math.sin(shakeTime * 34) * shakeAmp,
+    y: Math.cos(shakeTime * 27) * shakeAmp * 0.35,
+  };
+}
+
+// Bucket the short strokes so a pointer move does not walk every path.
+// Long strokes are the evolution sparkles, not the Pokemon.
+function indexPokemon(paths) {
+  const grid = new Map();
+  for (let i = 0; i < paths.length; i++) {
+    const p = paths[i];
+    const pts = p.pts;
+    const count = pts.length / 2;
+    if (count < 2) continue;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    let ray = false;
+    for (let s = 0; s < count - 1; s++) {
+      const x0 = pts[2 * s];
+      const y0 = pts[2 * s + 1];
+      const x1 = pts[2 * s + 2];
+      const y1 = pts[2 * s + 3];
+      if (Math.hypot(x1 - x0, y1 - y0) > RAY_LIMIT) {
+        ray = true;
+        break;
+      }
+      if (x0 < minX) minX = x0;
+      if (x1 < minX) minX = x1;
+      if (y0 < minY) minY = y0;
+      if (y1 < minY) minY = y1;
+      if (x0 > maxX) maxX = x0;
+      if (x1 > maxX) maxX = x1;
+      if (y0 > maxY) maxY = y0;
+      if (y1 > maxY) maxY = y1;
+    }
+    if (ray || minX === Infinity) continue;
+    const pad = Math.abs(p.thickness) / 2 + HIT_PAD;
+    const x0c = Math.floor((minX - pad) / HIT_CELL);
+    const x1c = Math.floor((maxX + pad) / HIT_CELL);
+    const y0c = Math.floor((minY - pad) / HIT_CELL);
+    const y1c = Math.floor((maxY + pad) / HIT_CELL);
+    for (let cx = x0c; cx <= x1c; cx++) {
+      for (let cy = y0c; cy <= y1c; cy++) {
+        const key = cx + "," + cy;
+        let bucket = grid.get(key);
+        if (!bucket) {
+          bucket = [];
+          grid.set(key, bucket);
+        }
+        bucket.push(i);
+      }
+    }
+  }
+  return grid;
+}
+
+function hitPokemon(x, y) {
+  if (!hitGrid || !drawing) return false;
+  const nudge = currentNudge();
+  const px = x - nudge.x;
+  const py = y - nudge.y;
+  const bucket = hitGrid.get(
+    Math.floor(px / HIT_CELL) + "," + Math.floor(py / HIT_CELL),
+  );
+  if (!bucket) return false;
+  for (let n = 0; n < bucket.length; n++) {
+    if (pathHit(drawing.paths[bucket[n]], px, py)) return true;
+  }
+  return false;
+}
+
+function pathHit(p, x, y) {
+  const pose = p.thickness < 0;
+  if (pose) {
+    if (clock < p.start || clock > p.end) return false;
+  } else if (clock < p.start) {
+    return false;
+  }
+  const u = pose ? 1 : penU(p);
+  if (u <= 0) return false;
+  const pts = p.pts;
+  const segs = pts.length / 2 - 1;
+  const drawn = u * segs;
+  const full = Math.floor(drawn);
+  const frac = drawn - full;
+  const radius = Math.abs(p.thickness) / 2 + HIT_PAD;
+  const r2 = radius * radius;
+  const last = full < segs ? full : segs;
+  for (let s = 0; s < last; s++) {
+    if (dist2(x, y, pts[2 * s], pts[2 * s + 1], pts[2 * s + 2], pts[2 * s + 3]) <= r2) {
+      return true;
+    }
+  }
+  if (full < segs && frac > 0) {
+    const x0 = pts[2 * full];
+    const y0 = pts[2 * full + 1];
+    const x1 = pts[2 * full + 2];
+    const y1 = pts[2 * full + 3];
+    if (dist2(x, y, x0, y0, x0 + (x1 - x0) * frac, y0 + (y1 - y0) * frac) <= r2) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function dist2(px, py, x0, y0, x1, y1) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len2 = dx * dx + dy * dy;
+  let t = 0;
+  if (len2 > 0) {
+    t = ((px - x0) * dx + (py - y0) * dy) / len2;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+  }
+  const ex = px - (x0 + dx * t);
+  const ey = py - (y0 + dy * t);
+  return ex * ex + ey * ey;
 }
 
 // The Witch Forest title card is an HTML overlay, not a path. It stays up for
