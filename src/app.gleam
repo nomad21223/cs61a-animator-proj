@@ -61,6 +61,22 @@ const speed_tenths_min = -50
 
 const speed_tenths_max = 50
 
+// Duration is how many seconds the whole drawing takes at speed 1. The step is
+// a tenth, matching the speed slider. 0 on the canvas means "use the times
+// written on the paths" until this slider has a real value.
+const min_duration = 0.5
+
+const max_duration = 120.0
+
+const duration_tenths_min = 5
+
+const duration_tenths_max = 1200
+
+// Scrub is a percent of the timeline: 0 is the empty canvas, 100 is finished.
+const min_scrub = 0
+
+const max_scrub = 100
+
 // ── Model ──────────────────────────────────────────────────────────────────────
 
 pub type Model {
@@ -75,6 +91,15 @@ pub type Model {
     shape_slider: Int,
     // The animation rate last chosen on the speed slider.
     speed: Float,
+    // Seconds the whole drawing takes at speed 1.
+    duration: Float,
+    // True once the duration slider has been moved. Until then the slider
+    // shows the drawing's own length.
+    duration_custom: Bool,
+    // Playhead as a percent of the timeline, shown on the scrub slider.
+    scrub: Int,
+    // True while the scrub thumb is being dragged, so playback doesn't move it.
+    scrubbing: Bool,
     // Pause holds the clock. Play resumes at speed, or at 1.0 if that is 0.
     paused: Bool,
     // Every saved drawing, and which one is open.
@@ -87,7 +112,8 @@ pub type Model {
     game_status: String,
     hearts: Int,
     hits: Int,
-    // Difficulty stacks a faster round after each win. Off leaves the fight as it is.
+    // Difficulty stacks a faster round after Continue. Try Again replays the
+    // round you lost. Off leaves the fight unscaled.
     hard: Bool,
     round: Int,
   )
@@ -107,6 +133,13 @@ pub type Msg {
   // Slider input values arrive as the strings the range controls emit.
   SetShapeSlider(String)
   SetSpeed(String)
+  SetDuration(String)
+  SetScrub(String)
+  ReleaseScrub(String)
+  // The playhead moved, as a percent of the timeline.
+  ClockAt(Int)
+  // The open drawing's own length, in seconds.
+  NoteTimeline(Float)
   TogglePlay
   ResetClock
 
@@ -120,6 +153,8 @@ pub type Msg {
   EnterGame
   GameReport(String, Int, Int, Int)
   GameReset
+  GameContinue
+  GameTryAgain
   ToggleHard
 }
 
@@ -135,6 +170,10 @@ pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
       error: "",
       shape_slider: 0,
       speed: 1.0,
+      duration: 1.0,
+      duration_custom: False,
+      scrub: 0,
+      scrubbing: False,
       paused: False,
       library: library,
       menu_epoch: 0,
@@ -149,6 +188,9 @@ pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
     effect.batch([
       editor.mount(source, SetCode),
       effect.from(fn(dispatch) { dispatch(Opened(source)) }),
+      effect.from(fn(dispatch) {
+        render.watch_clock(fn(pct) { dispatch(ClockAt(pct)) })
+      }),
     ]),
   )
 }
@@ -174,17 +216,33 @@ fn rate_of(model: Model) -> Float {
 }
 
 // Send paths to the canvas. A new program plays from the beginning; a shape-slider
-// change keeps the clock, so a finished drawing stays finished.
-fn show_drawing(paths: List(Path), speed: Float, restart: Bool) -> Effect(Msg) {
-  effect.from(fn(_) {
+// change keeps the clock, so a finished drawing stays finished. `duration` is the
+// seconds the timeline should take at speed 1, or 0 to keep the drawing's own length.
+fn show_drawing(
+  paths: List(Path),
+  speed: Float,
+  duration: Float,
+  restart: Bool,
+) -> Effect(Msg) {
+  effect.from(fn(dispatch) {
     list.map(paths, fn(path) { render.render_path(path, stroke_color) })
     |> render.set_drawing
     render.set_speed(speed)
+    render.set_duration(duration)
     case restart {
       True -> render.reset_clock()
       False -> Nil
     }
+    dispatch(NoteTimeline(render.timeline_seconds()))
   })
+}
+
+// 0 lets a drawing play at the length written on its paths.
+fn playback_duration(model: Model) -> Float {
+  case model.duration_custom {
+    True -> model.duration
+    False -> 0.0
+  }
 }
 
 // Nearest tenth inside the speed slider's range, so the thumb, the label, and
@@ -192,6 +250,22 @@ fn show_drawing(paths: List(Path), speed: Float, restart: Bool) -> Effect(Msg) {
 fn speed_tenths(rate: Float) -> Int {
   float.round(rate *. 10.0)
   |> int.clamp(min: speed_tenths_min, max: speed_tenths_max)
+}
+
+fn duration_tenths(seconds: Float) -> Int {
+  float.round(seconds *. 10.0)
+  |> int.clamp(min: duration_tenths_min, max: duration_tenths_max)
+}
+
+fn seconds_on_slider(seconds: Float) -> Float {
+  int.to_float(duration_tenths(seconds)) /. 10.0
+}
+
+fn parse_scrub(text: String) -> Result(Int, Nil) {
+  case parse_rate(text) {
+    Error(_) -> Error(Nil)
+    Ok(raw) -> Ok(float.round(raw) |> int.clamp(min: min_scrub, max: max_scrub))
+  }
 }
 
 fn parse_rate(text: String) -> Result(Float, Nil) {
@@ -228,15 +302,19 @@ fn apply_source(
   let model = Model(..model, library: library, source: source)
   let #(model, draw) = case run_source(model.shape_slider, source) {
     Ok(paths) -> #(
-      Model(..model, error: ""),
-      show_drawing(paths, rate_of(model), True),
+      Model(..model, error: "", scrub: 0, scrubbing: False),
+      show_drawing(paths, rate_of(model), playback_duration(model), True),
     )
     Error(message) -> {
       let draw = case clear_on_error {
         True -> clear_drawing(rate_of(model))
         False -> effect.none()
       }
-      #(Model(..model, error: message), draw)
+      let model = case clear_on_error {
+        True -> Model(..model, error: message, scrub: 0, scrubbing: False)
+        False -> Model(..model, error: message)
+      }
+      #(model, draw)
     }
   }
   let mount = case remount {
@@ -334,7 +412,12 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
           case run_source(shape_slider, model.source) {
             Ok(paths) -> #(
               Model(..model, error: "", shape_slider: shape_slider),
-              show_drawing(paths, rate_of(model), False),
+              show_drawing(
+                paths,
+                rate_of(model),
+                playback_duration(model),
+                False,
+              ),
             )
             Error(message) -> #(
               Model(..model, error: message, shape_slider: shape_slider),
@@ -365,6 +448,69 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
         }
       }
 
+    // The duration slider sets how long the drawing takes at speed 1. The
+    // playhead stays where it is; only the remaining time stretches or shrinks.
+    SetDuration(text) ->
+      case parse_rate(text) {
+        Error(_) -> #(model, effect.none())
+        Ok(seconds) -> {
+          let duration = seconds_on_slider(seconds)
+          #(
+            Model(..model, duration: duration, duration_custom: True),
+            effect.from(fn(_) { render.set_duration(duration) }),
+          )
+        }
+      }
+
+    // Dragging the scrub slider jumps the clock to that fraction and paints it.
+    SetScrub(text) ->
+      case parse_scrub(text) {
+        Error(_) -> #(model, effect.none())
+        Ok(scrub) -> #(
+          Model(..model, scrub: scrub, scrubbing: True),
+          effect.from(fn(_) {
+            render.seek_fraction(int.to_float(scrub) /. 100.0)
+          }),
+        )
+      }
+
+    ReleaseScrub(text) ->
+      case parse_scrub(text) {
+        Error(_) -> #(
+          Model(..model, scrubbing: False),
+          effect.none(),
+        )
+        Ok(scrub) -> #(
+          Model(..model, scrub: scrub, scrubbing: False),
+          effect.from(fn(_) {
+            render.seek_fraction(int.to_float(scrub) /. 100.0)
+          }),
+        )
+      }
+
+    ClockAt(pct) -> {
+      let pct = int.clamp(pct, min: min_scrub, max: max_scrub)
+      case model.scrubbing || model.scrub == pct {
+        True -> #(model, effect.none())
+        False -> #(Model(..model, scrub: pct), effect.none())
+      }
+    }
+
+    NoteTimeline(seconds) ->
+      case model.duration_custom {
+        True -> #(model, effect.none())
+        False -> {
+          let duration = seconds_on_slider(seconds)
+          case duration_tenths(model.duration) == duration_tenths(duration) {
+            True -> #(model, effect.none())
+            False -> #(
+              Model(..model, duration: duration),
+              effect.from(fn(_) { render.set_duration(duration) }),
+            )
+          }
+        }
+      }
+
     TogglePlay ->
       case model.paused {
         True -> {
@@ -383,7 +529,10 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
         )
       }
 
-    ResetClock -> #(model, effect.from(fn(_) { render.reset_clock() }))
+    ResetClock -> #(
+      Model(..model, scrub: 0, scrubbing: False),
+      effect.from(fn(_) { render.reset_clock() }),
+    )
 
     EnterDrawing ->
       case model.mode {
@@ -438,6 +587,49 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
       Model(..model, game_status: "play", hearts: 3, hits: 0, round: 1),
       effect.from(fn(_) { game.reset() }),
     )
+
+    // The fight reports the new round, hearts, and hits once it restarts.
+    GameContinue ->
+      case model.game_status {
+        "won" | "beat" -> {
+          let round = case model.hard {
+            True -> model.round + 1
+            False -> 1
+          }
+          #(
+            Model(
+              ..model,
+              game_status: "play",
+              hearts: 3,
+              hits: 0,
+              round: round,
+            ),
+            effect.from(fn(_) { game.continue_round() }),
+          )
+        }
+        _ -> #(model, effect.none())
+      }
+
+    GameTryAgain ->
+      case model.game_status {
+        "lost" -> {
+          let round = case model.hard {
+            True -> model.round
+            False -> 1
+          }
+          #(
+            Model(
+              ..model,
+              game_status: "play",
+              hearts: 3,
+              hits: 0,
+              round: round,
+            ),
+            effect.from(fn(_) { game.try_again() }),
+          )
+        }
+        _ -> #(model, effect.none())
+      }
 
     ToggleHard -> {
       let hard = !model.hard
@@ -513,8 +705,10 @@ fn stage_attributes(model: Model) -> List(attr.Attribute(Msg)) {
   }
 }
 
-// The two range controls Gradescope finds by data-test-id. shape_slider is the
-// integer draw receives; speed is the rate passed to render.set_speed.
+// Range controls. shape_slider is the integer draw receives; speed is the rate
+// passed to render.set_speed. Duration is how long the drawing takes at speed 1.
+// Scrub jumps to a fraction of that timeline. Gradescope finds the first two by
+// data-test-id.
 fn view_controls(model: Model) -> Element(Msg) {
   html.div([attr.class("controls")], [
     view_mode_switch(model),
@@ -527,6 +721,8 @@ fn view_controls(model: Model) -> Element(Msg) {
 
 fn view_drawing_controls(model: Model) -> Element(Msg) {
   let speed_label = format_tenths(speed_tenths(model.speed))
+  let duration_label = format_tenths(duration_tenths(model.duration))
+  let scrub_label = int.to_string(model.scrub)
   html.div([attr.class("drawing-controls")], [
     html.div([attr.class("player-row")], [
       view_transport(model),
@@ -543,6 +739,7 @@ fn view_drawing_controls(model: Model) -> Element(Msg) {
         int.to_string(model.shape_slider),
         int.to_string(model.shape_slider),
         SetShapeSlider,
+        SetShapeSlider,
       ),
       view_slider(
         "Speed",
@@ -554,6 +751,33 @@ fn view_drawing_controls(model: Model) -> Element(Msg) {
         speed_label,
         speed_label <> "×",
         SetSpeed,
+        SetSpeed,
+      ),
+    ]),
+    html.div([attr.class("sliders-row")], [
+      view_slider(
+        "Duration",
+        "How long the drawing takes to play, in seconds, at speed 1",
+        "duration-slider",
+        format_tenths(duration_tenths(min_duration)),
+        format_tenths(duration_tenths(max_duration)),
+        "0.1",
+        duration_label,
+        duration_label <> "s",
+        SetDuration,
+        SetDuration,
+      ),
+      view_slider(
+        "Scrub",
+        "Jump to this fraction of the animation and show that frame",
+        "scrub-slider",
+        int.to_string(min_scrub),
+        int.to_string(max_scrub),
+        "1",
+        scrub_label,
+        scrub_label <> "%",
+        SetScrub,
+        ReleaseScrub,
       ),
     ]),
   ])
@@ -662,6 +886,7 @@ fn view_slider(
   value: String,
   readout: String,
   on_input: fn(String) -> Msg,
+  on_commit: fn(String) -> Msg,
 ) -> Element(Msg) {
   html.label([attr.class("control")], [
     html.span([attr.class("control-head")], [
@@ -678,7 +903,7 @@ fn view_slider(
       attr.attribute("title", title),
       attr.attribute("data-test-id", test_id),
       event.on_input(on_input),
-      event.on_change(on_input),
+      event.on_change(on_commit),
     ]),
   ])
 }
@@ -765,7 +990,22 @@ fn view_game_bar(model: Model) -> Element(Msg) {
         ])
       False -> element.none()
     },
+    view_game_reset(),
   ])
+}
+
+fn view_game_reset() -> Element(Msg) {
+  html.button(
+    [
+      attr.class("transport-btn reset-btn"),
+      attr.type_("button"),
+      attr.attribute("data-test-id", "reset-game"),
+      attr.attribute("aria-label", "Reset"),
+      attr.attribute("title", "Back to round 1. Clears the stacked speeds."),
+      event.on_click(GameReset),
+    ],
+    [reset_icon(), html.span([attr.class("btn-label")], [html.text("Reset")])],
+  )
 }
 
 fn view_difficulty(model: Model) -> Element(Msg) {
@@ -785,7 +1025,7 @@ fn view_difficulty(model: Model) -> Element(Msg) {
       attr.attribute("aria-checked", pressed),
       attr.attribute(
         "title",
-        "After each win, the next round is faster. Caps at round 10.",
+        "Continue after a win starts a faster round. Try Again replays this round. Caps at round 10.",
       ),
       event.on_click(ToggleHard),
     ],
@@ -821,28 +1061,48 @@ fn pip_row(filled: Int, left: Int) -> String {
 fn view_game_overlay(model: Model) -> Element(Msg) {
   case model.mode, model.game_status {
     Game, "lost" ->
-      game_card("defeated", "Defeated", "Ladros hit you three times.")
-    Game, "won" -> game_card("victory", "Victory", "You cut Ladros down.")
-    Game, "beat" -> game_card("victory", "Beat", "You beat Ladros.")
+      game_card("defeated", "Defeated", "Ladros hit you three times.", [
+        overlay_button("game-retry", "Try Again", GameTryAgain),
+        overlay_button("game-reset", "Reset", GameReset),
+      ])
+    Game, "won" ->
+      game_card("victory", "Victory", "You cut Ladros down.", [
+        overlay_button("game-continue", "Continue", GameContinue),
+        overlay_button("game-reset", "Reset", GameReset),
+      ])
+    Game, "beat" ->
+      game_card("victory", "Beat", "You beat Ladros.", [
+        overlay_button("game-continue", "Continue", GameContinue),
+        overlay_button("game-reset", "Reset", GameReset),
+      ])
     _, _ -> element.none()
   }
 }
 
-fn game_card(kind: String, title: String, detail: String) -> Element(Msg) {
+fn game_card(
+  kind: String,
+  title: String,
+  detail: String,
+  actions: List(Element(Msg)),
+) -> Element(Msg) {
   html.div([attr.class("game-overlay")], [
     html.div([attr.class("game-card " <> kind)], [
       html.h2([attr.class("game-card-title")], [html.text(title)]),
       html.p([attr.class("game-card-detail")], [html.text(detail)]),
-      html.button(
-        [
-          attr.class("transport-btn reset-btn game-reset"),
-          attr.type_("button"),
-          event.on_click(GameReset),
-        ],
-        [html.text("Reset")],
-      ),
+      html.div([attr.class("game-card-actions")], actions),
     ]),
   ])
+}
+
+fn overlay_button(class_name: String, label: String, msg: Msg) -> Element(Msg) {
+  html.button(
+    [
+      attr.class("transport-btn reset-btn " <> class_name),
+      attr.type_("button"),
+      event.on_click(msg),
+    ],
+    [html.text(label)],
+  )
 }
 
 fn view_reveal_code(model: Model) -> Element(Msg) {

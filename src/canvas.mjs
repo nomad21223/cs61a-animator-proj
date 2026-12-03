@@ -19,6 +19,12 @@ let clock = 0; // the drawing's time, in tenths of a second, in [0, endClock]
 let lastTs = 0;
 let running = false;
 let framesWithoutCanvas = 0;
+// Seconds the whole timeline takes at speed 1. 0 keeps each drawing's own length.
+let durationSeconds = 0;
+// Reports the playhead as an integer percent, so the scrub slider can follow it.
+let onClock = null;
+let lastReported = -1;
+let lastReportTs = 0;
 // Pointer over the froakie drawing. Shake runs only while playback is paused.
 let listening = null;
 let pointer = { inside: false, x: 0, y: 0, over: false };
@@ -78,10 +84,54 @@ export function setSpeed(r) {
   rate = r;
 }
 
+// How long the current drawing takes to play from start to finish, at speed 1.
+// A non-positive value keeps the times written on the paths (tenths of a second).
+export function setDuration(seconds) {
+  const n = Number(seconds);
+  durationSeconds = n > 0 ? n : 0;
+}
+
+// The authored length of the current drawing, in seconds. An empty drawing has
+// no timeline, so this reports one second.
+export function timelineSeconds() {
+  if (!drawing || !Number.isFinite(drawing.endClock) || drawing.endClock <= 0) {
+    return 1;
+  }
+  return drawing.endClock / TENTHS_PER_SECOND;
+}
+
+// Move the playhead to `fraction` of the timeline (0 is the empty canvas, 1 is
+// the finished drawing) and paint that frame immediately.
+export function seekFraction(fraction) {
+  if (!drawing) return;
+  const f = clamp(Number(fraction) || 0, 0, 1);
+  const end = drawing.endClock;
+  clock = Number.isFinite(end) && end > 0 ? f * end : 0;
+  lastReported = -1;
+  render();
+}
+
+export function watchClock(callback) {
+  onClock = callback;
+}
+
 // Jump the animation back to the start (empty canvas).
 export function resetClock() {
   clock = 0;
-  syncTitleCard();
+  lastReported = -1;
+  if (drawing) render();
+  else syncTitleCard();
+}
+
+// Clock units advanced per wall-clock second at speed 1. A chosen duration
+// stretches or compresses the authored timeline so it finishes in that many
+// seconds; otherwise each clock unit stays a tenth of a second.
+function unitsPerSecond() {
+  const end = drawing ? drawing.endClock : Infinity;
+  if (durationSeconds > 0 && Number.isFinite(end) && end > 0) {
+    return end / durationSeconds;
+  }
+  return TENTHS_PER_SECOND;
 }
 
 function frame(ts) {
@@ -93,11 +143,30 @@ function frame(ts) {
   // ends: reverse rewinds only as far as the start (0), and forward stops the
   // instant the last path has fully drawn (endClock), so time never runs on past
   // a finished drawing.
-  clock += dt * rate * TENTHS_PER_SECOND;
+  clock += dt * rate * unitsPerSecond();
   clock = clamp(clock, 0, drawing.endClock);
   stepShake(dt);
   render();
+  reportProgress();
   requestAnimationFrame(frame);
+}
+
+function percentNow() {
+  const end = drawing ? drawing.endClock : Infinity;
+  if (!Number.isFinite(end) || end <= 0) return clock > 0 ? 100 : 0;
+  return Math.round(clamp(clock / end, 0, 1) * 100);
+}
+
+function reportProgress() {
+  if (!onClock) return;
+  const pct = percentNow();
+  const now = performance.now();
+  const endpoint = pct === 0 || pct === 100;
+  if (pct === lastReported) return;
+  if (!endpoint && now - lastReportTs < 80) return;
+  lastReported = pct;
+  lastReportTs = now;
+  onClock(pct);
 }
 
 // Match the backing store to the element's CSS size (× device pixel ratio) so

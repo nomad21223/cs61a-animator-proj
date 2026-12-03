@@ -33,13 +33,17 @@ import * as $shape from "./shape.mjs";
 const FILEPATH = "src/app.gleam";
 
 export class Model extends $CustomType {
-  constructor(source, code_open, error, shape_slider, speed, paused, library, menu_epoch, mode, game_status, hearts, hits, hard, round) {
+  constructor(source, code_open, error, shape_slider, speed, duration, duration_custom, scrub, scrubbing, paused, library, menu_epoch, mode, game_status, hearts, hits, hard, round) {
     super();
     this.source = source;
     this.code_open = code_open;
     this.error = error;
     this.shape_slider = shape_slider;
     this.speed = speed;
+    this.duration = duration;
+    this.duration_custom = duration_custom;
+    this.scrub = scrub;
+    this.scrubbing = scrubbing;
     this.paused = paused;
     this.library = library;
     this.menu_epoch = menu_epoch;
@@ -51,12 +55,16 @@ export class Model extends $CustomType {
     this.round = round;
   }
 }
-export const Model$Model = (source, code_open, error, shape_slider, speed, paused, library, menu_epoch, mode, game_status, hearts, hits, hard, round) =>
+export const Model$Model = (source, code_open, error, shape_slider, speed, duration, duration_custom, scrub, scrubbing, paused, library, menu_epoch, mode, game_status, hearts, hits, hard, round) =>
   new Model(source,
   code_open,
   error,
   shape_slider,
   speed,
+  duration,
+  duration_custom,
+  scrub,
+  scrubbing,
   paused,
   library,
   menu_epoch,
@@ -77,24 +85,32 @@ export const Model$Model$shape_slider = (value) => value.shape_slider;
 export const Model$Model$3 = (value) => value.shape_slider;
 export const Model$Model$speed = (value) => value.speed;
 export const Model$Model$4 = (value) => value.speed;
+export const Model$Model$duration = (value) => value.duration;
+export const Model$Model$5 = (value) => value.duration;
+export const Model$Model$duration_custom = (value) => value.duration_custom;
+export const Model$Model$6 = (value) => value.duration_custom;
+export const Model$Model$scrub = (value) => value.scrub;
+export const Model$Model$7 = (value) => value.scrub;
+export const Model$Model$scrubbing = (value) => value.scrubbing;
+export const Model$Model$8 = (value) => value.scrubbing;
 export const Model$Model$paused = (value) => value.paused;
-export const Model$Model$5 = (value) => value.paused;
+export const Model$Model$9 = (value) => value.paused;
 export const Model$Model$library = (value) => value.library;
-export const Model$Model$6 = (value) => value.library;
+export const Model$Model$10 = (value) => value.library;
 export const Model$Model$menu_epoch = (value) => value.menu_epoch;
-export const Model$Model$7 = (value) => value.menu_epoch;
+export const Model$Model$11 = (value) => value.menu_epoch;
 export const Model$Model$mode = (value) => value.mode;
-export const Model$Model$8 = (value) => value.mode;
+export const Model$Model$12 = (value) => value.mode;
 export const Model$Model$game_status = (value) => value.game_status;
-export const Model$Model$9 = (value) => value.game_status;
+export const Model$Model$13 = (value) => value.game_status;
 export const Model$Model$hearts = (value) => value.hearts;
-export const Model$Model$10 = (value) => value.hearts;
+export const Model$Model$14 = (value) => value.hearts;
 export const Model$Model$hits = (value) => value.hits;
-export const Model$Model$11 = (value) => value.hits;
+export const Model$Model$15 = (value) => value.hits;
 export const Model$Model$hard = (value) => value.hard;
-export const Model$Model$12 = (value) => value.hard;
+export const Model$Model$16 = (value) => value.hard;
 export const Model$Model$round = (value) => value.round;
-export const Model$Model$13 = (value) => value.round;
+export const Model$Model$17 = (value) => value.round;
 
 export class Drawing extends $CustomType {}
 export const Mode$Drawing$const = new Drawing();
@@ -140,6 +156,56 @@ export class SetSpeed extends $CustomType {
 export const Msg$SetSpeed = ($0) => new SetSpeed($0);
 export const Msg$isSetSpeed = (value) => value instanceof SetSpeed;
 export const Msg$SetSpeed$0 = (value) => value[0];
+
+export class SetDuration extends $CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+export const Msg$SetDuration = ($0) => new SetDuration($0);
+export const Msg$isSetDuration = (value) => value instanceof SetDuration;
+export const Msg$SetDuration$0 = (value) => value[0];
+
+export class SetScrub extends $CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+export const Msg$SetScrub = ($0) => new SetScrub($0);
+export const Msg$isSetScrub = (value) => value instanceof SetScrub;
+export const Msg$SetScrub$0 = (value) => value[0];
+
+export class ReleaseScrub extends $CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+export const Msg$ReleaseScrub = ($0) => new ReleaseScrub($0);
+export const Msg$isReleaseScrub = (value) => value instanceof ReleaseScrub;
+export const Msg$ReleaseScrub$0 = (value) => value[0];
+
+export class ClockAt extends $CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+export const Msg$ClockAt = ($0) => new ClockAt($0);
+export const Msg$isClockAt = (value) => value instanceof ClockAt;
+export const Msg$ClockAt$0 = (value) => value[0];
+
+export class NoteTimeline extends $CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+export const Msg$NoteTimeline = ($0) => new NoteTimeline($0);
+export const Msg$isNoteTimeline = (value) => value instanceof NoteTimeline;
+export const Msg$NoteTimeline$0 = (value) => value[0];
 
 export class TogglePlay extends $CustomType {}
 export const Msg$TogglePlay$const = new TogglePlay();
@@ -213,6 +279,16 @@ export const Msg$GameReset$const = new GameReset();
 export const Msg$GameReset = () => Msg$GameReset$const;
 export const Msg$isGameReset = (value) => value instanceof GameReset;
 
+export class GameContinue extends $CustomType {}
+export const Msg$GameContinue$const = new GameContinue();
+export const Msg$GameContinue = () => Msg$GameContinue$const;
+export const Msg$isGameContinue = (value) => value instanceof GameContinue;
+
+export class GameTryAgain extends $CustomType {}
+export const Msg$GameTryAgain$const = new GameTryAgain();
+export const Msg$GameTryAgain = () => Msg$GameTryAgain$const;
+export const Msg$isGameTryAgain = (value) => value instanceof GameTryAgain;
+
 export class ToggleHard extends $CustomType {}
 export const Msg$ToggleHard$const = new ToggleHard();
 export const Msg$ToggleHard = () => Msg$ToggleHard$const;
@@ -224,6 +300,14 @@ const speed_tenths_max = 50;
 
 const speed_tenths_min = -50;
 
+const duration_tenths_max = 1200;
+
+const duration_tenths_min = 5;
+
+const max_scrub = 100;
+
+const min_scrub = 0;
+
 const max_shape = 100;
 
 const min_shape = 0;
@@ -231,6 +315,10 @@ const min_shape = 0;
 const default_code = "fn draw(shape_slider: Int) -> List(Path) {\n  [Path(Line(Point(0, 0), Point(100, 100)), 0, 10, 2)]\n}\n";
 
 const new_drawing_option = "New drawing…";
+
+const max_duration = 120.0;
+
+const min_duration = 0.5;
 
 const max_speed = 5.0;
 
@@ -267,6 +355,10 @@ export function init(_) {
       "",
       0,
       1.0,
+      1.0,
+      false,
+      0,
+      false,
       false,
       library,
       0,
@@ -282,7 +374,16 @@ export function init(_) {
         $editor.mount(source, (var0) => { return new SetCode(var0); }),
         listPrepend(
           $effect.from((dispatch) => { return dispatch(new Opened(source)); }),
-          $List$Empty$const,
+          listPrepend(
+            $effect.from(
+              (dispatch) => {
+                return $render.watch_clock(
+                  (pct) => { return dispatch(new ClockAt(pct)); },
+                );
+              },
+            ),
+            $List$Empty$const,
+          ),
         ),
       ),
     ),
@@ -309,27 +410,47 @@ function rate_of(model) {
   }
 }
 
-function show_drawing(paths, speed, restart) {
+function show_drawing(paths, speed, duration, restart) {
   return $effect.from(
-    (_) => {
+    (dispatch) => {
       let _pipe = $list.map(
         paths,
         (path) => { return $render.render_path(path, stroke_color); },
       );
       $render.set_drawing(_pipe);
       $render.set_speed(speed);
+      $render.set_duration(duration);
       if (restart) {
-        return $render.reset_clock();
+        $render.reset_clock();
       } else {
-        return undefined;
+        undefined;
       }
+      return dispatch(new NoteTimeline($render.timeline_seconds()));
     },
   );
+}
+
+function playback_duration(model) {
+  let $ = model.duration_custom;
+  if ($) {
+    return model.duration;
+  } else {
+    return 0.0;
+  }
 }
 
 function speed_tenths(rate) {
   let _pipe = $float.round(rate * 10.0);
   return $int.clamp(_pipe, speed_tenths_min, speed_tenths_max);
+}
+
+function duration_tenths(seconds) {
+  let _pipe = $float.round(seconds * 10.0);
+  return $int.clamp(_pipe, duration_tenths_min, duration_tenths_max);
+}
+
+function seconds_on_slider(seconds) {
+  return $int.to_float(duration_tenths(seconds)) / 10.0;
 }
 
 function parse_rate(text) {
@@ -344,6 +465,21 @@ function parse_rate(text) {
     } else {
       return new Error(undefined);
     }
+  }
+}
+
+function parse_scrub(text) {
+  let $ = parse_rate(text);
+  if ($ instanceof Ok) {
+    let raw = $[0];
+    return new Ok(
+      (() => {
+        let _pipe = $float.round(raw);
+        return $int.clamp(_pipe, min_scrub, max_scrub);
+      })(),
+    );
+  } else {
+    return new Error(undefined);
   }
 }
 
@@ -365,6 +501,10 @@ function apply_source(model, source, clear_on_error, remount) {
     model.error,
     model.shape_slider,
     model.speed,
+    model.duration,
+    model.duration_custom,
+    model.scrub,
+    model.scrubbing,
     model.paused,
     library,
     model.menu_epoch,
@@ -386,6 +526,10 @@ function apply_source(model, source, clear_on_error, remount) {
         "",
         model$1.shape_slider,
         model$1.speed,
+        model$1.duration,
+        model$1.duration_custom,
+        0,
+        false,
         model$1.paused,
         model$1.library,
         model$1.menu_epoch,
@@ -396,7 +540,7 @@ function apply_source(model, source, clear_on_error, remount) {
         model$1.hard,
         model$1.round,
       ),
-      show_drawing(paths, rate_of(model$1), true),
+      show_drawing(paths, rate_of(model$1), playback_duration(model$1), true),
     ];
   } else {
     let message = $1[0];
@@ -407,13 +551,18 @@ function apply_source(model, source, clear_on_error, remount) {
       _block$1 = $effect.none();
     }
     let draw = _block$1;
-    _block = [
-      new Model(
+    let _block$2;
+    if (clear_on_error) {
+      _block$2 = new Model(
         model$1.source,
         model$1.code_open,
         message,
         model$1.shape_slider,
         model$1.speed,
+        model$1.duration,
+        model$1.duration_custom,
+        0,
+        false,
         model$1.paused,
         model$1.library,
         model$1.menu_epoch,
@@ -423,9 +572,31 @@ function apply_source(model, source, clear_on_error, remount) {
         model$1.hits,
         model$1.hard,
         model$1.round,
-      ),
-      draw,
-    ];
+      );
+    } else {
+      _block$2 = new Model(
+        model$1.source,
+        model$1.code_open,
+        message,
+        model$1.shape_slider,
+        model$1.speed,
+        model$1.duration,
+        model$1.duration_custom,
+        model$1.scrub,
+        model$1.scrubbing,
+        model$1.paused,
+        model$1.library,
+        model$1.menu_epoch,
+        model$1.mode,
+        model$1.game_status,
+        model$1.hearts,
+        model$1.hits,
+        model$1.hard,
+        model$1.round,
+      );
+    }
+    let model$2 = _block$2;
+    _block = [model$2, draw];
   }
   let $ = _block;
   let model$2 = $[0];
@@ -464,6 +635,10 @@ function open_named(model, name) {
           model.error,
           model.shape_slider,
           model.speed,
+          model.duration,
+          model.duration_custom,
+          model.scrub,
+          model.scrubbing,
           model.paused,
           library,
           model.menu_epoch,
@@ -511,6 +686,10 @@ export function update(model, msg) {
         model.error,
         model.shape_slider,
         model.speed,
+        model.duration,
+        model.duration_custom,
+        model.scrub,
+        model.scrubbing,
         model.paused,
         model.library,
         model.menu_epoch,
@@ -539,6 +718,10 @@ export function update(model, msg) {
             "",
             shape_slider,
             model.speed,
+            model.duration,
+            model.duration_custom,
+            model.scrub,
+            model.scrubbing,
             model.paused,
             model.library,
             model.menu_epoch,
@@ -549,7 +732,7 @@ export function update(model, msg) {
             model.hard,
             model.round,
           ),
-          show_drawing(paths, rate_of(model), false),
+          show_drawing(paths, rate_of(model), playback_duration(model), false),
         ];
       } else {
         let message = $1[0];
@@ -560,6 +743,10 @@ export function update(model, msg) {
             message,
             shape_slider,
             model.speed,
+            model.duration,
+            model.duration_custom,
+            model.scrub,
+            model.scrubbing,
             model.paused,
             model.library,
             model.menu_epoch,
@@ -598,6 +785,10 @@ export function update(model, msg) {
           model.error,
           model.shape_slider,
           speed,
+          model.duration,
+          model.duration_custom,
+          model.scrub,
+          model.scrubbing,
           model.paused,
           model.library,
           model.menu_epoch,
@@ -612,6 +803,193 @@ export function update(model, msg) {
       ];
     } else {
       return [model, $effect.none()];
+    }
+  } else if (msg instanceof SetDuration) {
+    let text = msg[0];
+    let $ = parse_rate(text);
+    if ($ instanceof Ok) {
+      let seconds = $[0];
+      let duration = seconds_on_slider(seconds);
+      return [
+        new Model(
+          model.source,
+          model.code_open,
+          model.error,
+          model.shape_slider,
+          model.speed,
+          duration,
+          true,
+          model.scrub,
+          model.scrubbing,
+          model.paused,
+          model.library,
+          model.menu_epoch,
+          model.mode,
+          model.game_status,
+          model.hearts,
+          model.hits,
+          model.hard,
+          model.round,
+        ),
+        $effect.from((_) => { return $render.set_duration(duration); }),
+      ];
+    } else {
+      return [model, $effect.none()];
+    }
+  } else if (msg instanceof SetScrub) {
+    let text = msg[0];
+    let $ = parse_scrub(text);
+    if ($ instanceof Ok) {
+      let scrub = $[0];
+      return [
+        new Model(
+          model.source,
+          model.code_open,
+          model.error,
+          model.shape_slider,
+          model.speed,
+          model.duration,
+          model.duration_custom,
+          scrub,
+          true,
+          model.paused,
+          model.library,
+          model.menu_epoch,
+          model.mode,
+          model.game_status,
+          model.hearts,
+          model.hits,
+          model.hard,
+          model.round,
+        ),
+        $effect.from(
+          (_) => { return $render.seek_fraction($int.to_float(scrub) / 100.0); },
+        ),
+      ];
+    } else {
+      return [model, $effect.none()];
+    }
+  } else if (msg instanceof ReleaseScrub) {
+    let text = msg[0];
+    let $ = parse_scrub(text);
+    if ($ instanceof Ok) {
+      let scrub = $[0];
+      return [
+        new Model(
+          model.source,
+          model.code_open,
+          model.error,
+          model.shape_slider,
+          model.speed,
+          model.duration,
+          model.duration_custom,
+          scrub,
+          false,
+          model.paused,
+          model.library,
+          model.menu_epoch,
+          model.mode,
+          model.game_status,
+          model.hearts,
+          model.hits,
+          model.hard,
+          model.round,
+        ),
+        $effect.from(
+          (_) => { return $render.seek_fraction($int.to_float(scrub) / 100.0); },
+        ),
+      ];
+    } else {
+      return [
+        new Model(
+          model.source,
+          model.code_open,
+          model.error,
+          model.shape_slider,
+          model.speed,
+          model.duration,
+          model.duration_custom,
+          model.scrub,
+          false,
+          model.paused,
+          model.library,
+          model.menu_epoch,
+          model.mode,
+          model.game_status,
+          model.hearts,
+          model.hits,
+          model.hard,
+          model.round,
+        ),
+        $effect.none(),
+      ];
+    }
+  } else if (msg instanceof ClockAt) {
+    let pct = msg[0];
+    let pct$1 = $int.clamp(pct, min_scrub, max_scrub);
+    let $ = model.scrubbing || (model.scrub === pct$1);
+    if ($) {
+      return [model, $effect.none()];
+    } else {
+      return [
+        new Model(
+          model.source,
+          model.code_open,
+          model.error,
+          model.shape_slider,
+          model.speed,
+          model.duration,
+          model.duration_custom,
+          pct$1,
+          model.scrubbing,
+          model.paused,
+          model.library,
+          model.menu_epoch,
+          model.mode,
+          model.game_status,
+          model.hearts,
+          model.hits,
+          model.hard,
+          model.round,
+        ),
+        $effect.none(),
+      ];
+    }
+  } else if (msg instanceof NoteTimeline) {
+    let seconds = msg[0];
+    let $ = model.duration_custom;
+    if ($) {
+      return [model, $effect.none()];
+    } else {
+      let duration = seconds_on_slider(seconds);
+      let $1 = duration_tenths(model.duration) === duration_tenths(duration);
+      if ($1) {
+        return [model, $effect.none()];
+      } else {
+        return [
+          new Model(
+            model.source,
+            model.code_open,
+            model.error,
+            model.shape_slider,
+            model.speed,
+            duration,
+            model.duration_custom,
+            model.scrub,
+            model.scrubbing,
+            model.paused,
+            model.library,
+            model.menu_epoch,
+            model.mode,
+            model.game_status,
+            model.hearts,
+            model.hits,
+            model.hard,
+            model.round,
+          ),
+          $effect.from((_) => { return $render.set_duration(duration); }),
+        ];
+      }
     }
   } else if (msg instanceof TogglePlay) {
     let $ = model.paused;
@@ -631,6 +1009,10 @@ export function update(model, msg) {
           model.error,
           model.shape_slider,
           speed,
+          model.duration,
+          model.duration_custom,
+          model.scrub,
+          model.scrubbing,
           false,
           model.library,
           model.menu_epoch,
@@ -651,6 +1033,10 @@ export function update(model, msg) {
           model.error,
           model.shape_slider,
           model.speed,
+          model.duration,
+          model.duration_custom,
+          model.scrub,
+          model.scrubbing,
           true,
           model.library,
           model.menu_epoch,
@@ -665,7 +1051,29 @@ export function update(model, msg) {
       ];
     }
   } else if (msg instanceof ResetClock) {
-    return [model, $effect.from((_) => { return $render.reset_clock(); })];
+    return [
+      new Model(
+        model.source,
+        model.code_open,
+        model.error,
+        model.shape_slider,
+        model.speed,
+        model.duration,
+        model.duration_custom,
+        0,
+        false,
+        model.paused,
+        model.library,
+        model.menu_epoch,
+        model.mode,
+        model.game_status,
+        model.hearts,
+        model.hits,
+        model.hard,
+        model.round,
+      ),
+      $effect.from((_) => { return $render.reset_clock(); }),
+    ];
   } else if (msg instanceof SelectDrawing) {
     let value = msg[0];
     let $ = value === new_drawing_option;
@@ -693,6 +1101,10 @@ export function update(model, msg) {
           model.error,
           model.shape_slider,
           model.speed,
+          model.duration,
+          model.duration_custom,
+          model.scrub,
+          model.scrubbing,
           model.paused,
           model.library,
           model.menu_epoch + 1,
@@ -717,6 +1129,10 @@ export function update(model, msg) {
             model.error,
             model.shape_slider,
             model.speed,
+            model.duration,
+            model.duration_custom,
+            model.scrub,
+            model.scrubbing,
             model.paused,
             model.library,
             model.menu_epoch + 1,
@@ -737,6 +1153,10 @@ export function update(model, msg) {
             model.error,
             model.shape_slider,
             model.speed,
+            model.duration,
+            model.duration_custom,
+            model.scrub,
+            model.scrubbing,
             model.paused,
             library,
             model.menu_epoch,
@@ -768,6 +1188,10 @@ export function update(model, msg) {
           model.error,
           model.shape_slider,
           model.speed,
+          model.duration,
+          model.duration_custom,
+          model.scrub,
+          model.scrubbing,
           model.paused,
           model.library,
           model.menu_epoch,
@@ -796,6 +1220,10 @@ export function update(model, msg) {
           model.error,
           model.shape_slider,
           model.speed,
+          model.duration,
+          model.duration_custom,
+          model.scrub,
+          model.scrubbing,
           model.paused,
           model.library,
           model.menu_epoch,
@@ -837,6 +1265,10 @@ export function update(model, msg) {
           model.error,
           model.shape_slider,
           model.speed,
+          model.duration,
+          model.duration_custom,
+          model.scrub,
+          model.scrubbing,
           model.paused,
           model.library,
           model.menu_epoch,
@@ -858,6 +1290,10 @@ export function update(model, msg) {
         model.error,
         model.shape_slider,
         model.speed,
+        model.duration,
+        model.duration_custom,
+        model.scrub,
+        model.scrubbing,
         model.paused,
         model.library,
         model.menu_epoch,
@@ -870,6 +1306,112 @@ export function update(model, msg) {
       ),
       $effect.from((_) => { return $game.reset(); }),
     ];
+  } else if (msg instanceof GameContinue) {
+    let $ = model.game_status;
+    if ($ === "won") {
+      let _block;
+      let $1 = model.hard;
+      if ($1) {
+        _block = model.round + 1;
+      } else {
+        _block = 1;
+      }
+      let round = _block;
+      return [
+        new Model(
+          model.source,
+          model.code_open,
+          model.error,
+          model.shape_slider,
+          model.speed,
+          model.duration,
+          model.duration_custom,
+          model.scrub,
+          model.scrubbing,
+          model.paused,
+          model.library,
+          model.menu_epoch,
+          model.mode,
+          "play",
+          3,
+          0,
+          model.hard,
+          round,
+        ),
+        $effect.from((_) => { return $game.continue_round(); }),
+      ];
+    } else if ($ === "beat") {
+      let _block;
+      let $1 = model.hard;
+      if ($1) {
+        _block = model.round + 1;
+      } else {
+        _block = 1;
+      }
+      let round = _block;
+      return [
+        new Model(
+          model.source,
+          model.code_open,
+          model.error,
+          model.shape_slider,
+          model.speed,
+          model.duration,
+          model.duration_custom,
+          model.scrub,
+          model.scrubbing,
+          model.paused,
+          model.library,
+          model.menu_epoch,
+          model.mode,
+          "play",
+          3,
+          0,
+          model.hard,
+          round,
+        ),
+        $effect.from((_) => { return $game.continue_round(); }),
+      ];
+    } else {
+      return [model, $effect.none()];
+    }
+  } else if (msg instanceof GameTryAgain) {
+    let $ = model.game_status;
+    if ($ === "lost") {
+      let _block;
+      let $1 = model.hard;
+      if ($1) {
+        _block = model.round;
+      } else {
+        _block = 1;
+      }
+      let round = _block;
+      return [
+        new Model(
+          model.source,
+          model.code_open,
+          model.error,
+          model.shape_slider,
+          model.speed,
+          model.duration,
+          model.duration_custom,
+          model.scrub,
+          model.scrubbing,
+          model.paused,
+          model.library,
+          model.menu_epoch,
+          model.mode,
+          "play",
+          3,
+          0,
+          model.hard,
+          round,
+        ),
+        $effect.from((_) => { return $game.try_again(); }),
+      ];
+    } else {
+      return [model, $effect.none()];
+    }
   } else {
     let hard = !model.hard;
     return [
@@ -879,6 +1421,10 @@ export function update(model, msg) {
         model.error,
         model.shape_slider,
         model.speed,
+        model.duration,
+        model.duration_custom,
+        model.scrub,
+        model.scrubbing,
         model.paused,
         model.library,
         model.menu_epoch,
@@ -903,7 +1449,8 @@ function view_slider(
   step,
   value,
   readout,
-  on_input
+  on_input,
+  on_commit
 ) {
   return $html.label(
     listPrepend($attr.class$("control"), $List$Empty$const),
@@ -945,7 +1492,7 @@ function view_slider(
                           listPrepend(
                             $event.on_input(on_input),
                             listPrepend(
-                              $event.on_change(on_input),
+                              $event.on_change(on_commit),
                               $List$Empty$const,
                             ),
                           ),
@@ -1155,6 +1702,8 @@ function view_transport(model) {
 
 function view_drawing_controls(model) {
   let speed_label = format_tenths(speed_tenths(model.speed));
+  let duration_label = format_tenths(duration_tenths(model.duration));
+  let scrub_label = $int.to_string(model.scrub);
   return $html.div(
     listPrepend($attr.class$("drawing-controls"), $List$Empty$const),
     listPrepend(
@@ -1179,6 +1728,7 @@ function view_drawing_controls(model) {
               $int.to_string(model.shape_slider),
               $int.to_string(model.shape_slider),
               (var0) => { return new SetShapeSlider(var0); },
+              (var0) => { return new SetShapeSlider(var0); },
             ),
             listPrepend(
               view_slider(
@@ -1191,10 +1741,82 @@ function view_drawing_controls(model) {
                 speed_label,
                 speed_label + "×",
                 (var0) => { return new SetSpeed(var0); },
+                (var0) => { return new SetSpeed(var0); },
               ),
               $List$Empty$const,
             ),
           ),
+        ),
+        listPrepend(
+          $html.div(
+            listPrepend($attr.class$("sliders-row"), $List$Empty$const),
+            listPrepend(
+              view_slider(
+                "Duration",
+                "How long the drawing takes to play, in seconds, at speed 1",
+                "duration-slider",
+                format_tenths(duration_tenths(min_duration)),
+                format_tenths(duration_tenths(max_duration)),
+                "0.1",
+                duration_label,
+                duration_label + "s",
+                (var0) => { return new SetDuration(var0); },
+                (var0) => { return new SetDuration(var0); },
+              ),
+              listPrepend(
+                view_slider(
+                  "Scrub",
+                  "Jump to this fraction of the animation and show that frame",
+                  "scrub-slider",
+                  $int.to_string(min_scrub),
+                  $int.to_string(max_scrub),
+                  "1",
+                  scrub_label,
+                  scrub_label + "%",
+                  (var0) => { return new SetScrub(var0); },
+                  (var0) => { return new ReleaseScrub(var0); },
+                ),
+                $List$Empty$const,
+              ),
+            ),
+          ),
+          $List$Empty$const,
+        ),
+      ),
+    ),
+  );
+}
+
+function view_game_reset() {
+  return $html.button(
+    listPrepend(
+      $attr.class$("transport-btn reset-btn"),
+      listPrepend(
+        $attr.type_("button"),
+        listPrepend(
+          $attr.attribute("data-test-id", "reset-game"),
+          listPrepend(
+            $attr.attribute("aria-label", "Reset"),
+            listPrepend(
+              $attr.attribute(
+                "title",
+                "Back to round 1. Clears the stacked speeds.",
+              ),
+              listPrepend(
+                $event.on_click(Msg$GameReset$const),
+                $List$Empty$const,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+    listPrepend(
+      reset_icon(),
+      listPrepend(
+        $html.span(
+          listPrepend($attr.class$("btn-label"), $List$Empty$const),
+          listPrepend($html.text("Reset"), $List$Empty$const),
         ),
         $List$Empty$const,
       ),
@@ -1231,7 +1853,7 @@ function view_difficulty(model) {
             listPrepend(
               $attr.attribute(
                 "title",
-                "After each win, the next round is faster. Caps at round 10.",
+                "Continue after a win starts a faster round. Try Again replays this round. Caps at round 10.",
               ),
               listPrepend(
                 $event.on_click(Msg$ToggleHard$const),
@@ -1357,7 +1979,7 @@ function view_game_bar(model) {
                   return $element.none();
                 }
               })(),
-              $List$Empty$const,
+              listPrepend(view_game_reset(), $List$Empty$const),
             ),
           ),
         ),
@@ -1438,7 +2060,20 @@ function view_controls(model) {
   );
 }
 
-function game_card(kind, title, detail) {
+function overlay_button(class_name, label, msg) {
+  return $html.button(
+    listPrepend(
+      $attr.class$("transport-btn reset-btn " + class_name),
+      listPrepend(
+        $attr.type_("button"),
+        listPrepend($event.on_click(msg), $List$Empty$const),
+      ),
+    ),
+    listPrepend($html.text(label), $List$Empty$const),
+  );
+}
+
+function game_card(kind, title, detail, actions) {
   return $html.div(
     listPrepend($attr.class$("game-overlay"), $List$Empty$const),
     listPrepend(
@@ -1455,18 +2090,12 @@ function game_card(kind, title, detail) {
               listPrepend($html.text(detail), $List$Empty$const),
             ),
             listPrepend(
-              $html.button(
+              $html.div(
                 listPrepend(
-                  $attr.class$("transport-btn reset-btn game-reset"),
-                  listPrepend(
-                    $attr.type_("button"),
-                    listPrepend(
-                      $event.on_click(Msg$GameReset$const),
-                      $List$Empty$const,
-                    ),
-                  ),
+                  $attr.class$("game-card-actions"),
+                  $List$Empty$const,
                 ),
-                listPrepend($html.text("Reset"), $List$Empty$const),
+                actions,
               ),
               $List$Empty$const,
             ),
@@ -1483,11 +2112,44 @@ function view_game_overlay(model) {
   let $1 = model.game_status;
   if ($ instanceof Game) {
     if ($1 === "lost") {
-      return game_card("defeated", "Defeated", "Ladros hit you three times.");
+      return game_card(
+        "defeated",
+        "Defeated",
+        "Ladros hit you three times.",
+        listPrepend(
+          overlay_button("game-retry", "Try Again", Msg$GameTryAgain$const),
+          listPrepend(
+            overlay_button("game-reset", "Reset", Msg$GameReset$const),
+            $List$Empty$const,
+          ),
+        ),
+      );
     } else if ($1 === "won") {
-      return game_card("victory", "Victory", "You cut Ladros down.");
+      return game_card(
+        "victory",
+        "Victory",
+        "You cut Ladros down.",
+        listPrepend(
+          overlay_button("game-continue", "Continue", Msg$GameContinue$const),
+          listPrepend(
+            overlay_button("game-reset", "Reset", Msg$GameReset$const),
+            $List$Empty$const,
+          ),
+        ),
+      );
     } else if ($1 === "beat") {
-      return game_card("victory", "Beat", "You beat Ladros.");
+      return game_card(
+        "victory",
+        "Beat",
+        "You beat Ladros.",
+        listPrepend(
+          overlay_button("game-continue", "Continue", Msg$GameContinue$const),
+          listPrepend(
+            overlay_button("game-reset", "Reset", Msg$GameReset$const),
+            $List$Empty$const,
+          ),
+        ),
+      );
     } else {
       return $element.none();
     }
@@ -1690,15 +2352,15 @@ export function main() {
       "let_assert",
       FILEPATH,
       "app",
-      874,
+      1134,
       "main",
       "Pattern match failed, no pattern matched the value.",
       {
         value: $,
-        start: 25982,
-        end: 26031,
-        pattern_start: 25993,
-        pattern_end: 25998
+        start: 33673,
+        end: 33722,
+        pattern_start: 33684,
+        pattern_end: 33689
       }
     )
   }

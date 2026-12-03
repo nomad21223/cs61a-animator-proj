@@ -16,6 +16,16 @@ pub fn stop() -> Nil
 @external(javascript, "./game_ffi.mjs", "reset")
 pub fn reset() -> Nil
 
-/// Difficulty off is the original fight. On, each win starts a faster round.
+/// Difficulty off is the original fight. On, Continue after a win opens a
+/// faster round, and Try Again replays the round you lost.
 @external(javascript, "./game_ffi.mjs", "setHard")
 pub fn set_hard(on: Bool) -> Nil
+
+/// Ladros is down. Difficulty on starts the next round. Off starts another
+/// fight at the base pace.
+@external(javascript, "./game_ffi.mjs", "continueRound")
+pub fn continue_round() -> Nil
+
+/// Play the round you just lost again. Difficulty off stays unscaled.
+@external(javascript, "./game_ffi.mjs", "tryAgain")
+pub fn try_again() -> Nil
