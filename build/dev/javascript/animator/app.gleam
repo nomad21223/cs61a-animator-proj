@@ -112,7 +112,8 @@ pub type Model {
     game_status: String,
     hearts: Int,
     hits: Int,
-    // Difficulty stacks a faster round after each win. Off leaves the fight as it is.
+    // Difficulty stacks a faster round after each win. A loss retries that
+    // round. Off leaves the fight as it is.
     hard: Bool,
     round: Int,
   )
@@ -938,7 +939,25 @@ fn view_game_bar(model: Model) -> Element(Msg) {
         ])
       False -> element.none()
     },
+    view_game_reset(),
   ])
+}
+
+fn view_game_reset() -> Element(Msg) {
+  html.button(
+    [
+      attr.class("transport-btn reset-btn"),
+      attr.type_("button"),
+      attr.attribute("data-test-id", "reset-game"),
+      attr.attribute("aria-label", "Reset"),
+      attr.attribute(
+        "title",
+        "Back to round 1. Clears the stacked speeds.",
+      ),
+      event.on_click(GameReset),
+    ],
+    [reset_icon(), html.span([attr.class("btn-label")], [html.text("Reset")])],
+  )
 }
 
 fn view_difficulty(model: Model) -> Element(Msg) {
@@ -958,7 +977,7 @@ fn view_difficulty(model: Model) -> Element(Msg) {
       attr.attribute("aria-checked", pressed),
       attr.attribute(
         "title",
-        "After each win, the next round is faster. Caps at round 10.",
+        "After each win, the next round is faster. A loss retries this round. Caps at round 10.",
       ),
       event.on_click(ToggleHard),
     ],
