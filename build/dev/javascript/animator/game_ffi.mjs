@@ -17,6 +17,7 @@
 // for knockback (a 10% step instead of the usual 5%). Later rounds stay there.
 // From round 5 he teleports every 3 seconds, and every 1.5 seconds on round 10.
 // Teleport does not stun him. He stands still only while the curved barrage fires.
+// Clearing round 10 holds a victory pose and waits for the continue button.
 
 let canvas = null;
 let ctx = null;
@@ -107,6 +108,7 @@ let volleyCd;
 let shots;
 let sparks;
 let time;
+let victoryT = 0;
 let hard = false;
 let round = 1;
 let teleCd = TELE_EVERY;
@@ -199,6 +201,7 @@ function boot(keepRound) {
   shots = [];
   sparks = [];
   time = 0;
+  victoryT = 0;
   keys.clear();
   lastReport = "";
   emit();
@@ -229,7 +232,7 @@ export function setHard(on) {
   hard = !!on;
   const every = pace().teleEvery;
   teleCd = every > 0 ? every : TELE_EVERY;
-  if (!hard && status === "beat") {
+  if (!hard && (status === "beat" || status === "finale")) {
     status = "won";
     emit();
   }
@@ -238,7 +241,7 @@ export function setHard(on) {
 // Ladros is down. Difficulty on opens the next stacked round. Off starts
 // another fight at the base pace, with no round growth.
 export function continueRound() {
-  if (!active || (status !== "won" && status !== "beat")) return;
+  if (!active || (status !== "won" && status !== "beat" && status !== "finale")) return;
   if (hard) startNextRound();
   else boot(false);
 }
@@ -434,8 +437,40 @@ function hurtLadros() {
   }
   shove(ladros, dx, dy);
   sparks.push({ x: ladros.x, y: ladros.y, life: 0.18, kind: "hit" });
-  if (hits >= HITS_TO_WIN) status = hard ? "beat" : "won";
+  if (hits >= HITS_TO_WIN) {
+    if (hard && round >= ROUND_CAP) {
+      status = "finale";
+      strikeVictoryPose();
+    } else if (hard) {
+      status = "beat";
+    } else {
+      status = "won";
+    }
+  }
   emit();
+}
+
+function strikeVictoryPose() {
+  asta.x = -70;
+  asta.y = 24;
+  asta.vx = 0;
+  asta.vy = 0;
+  asta.aim = 0;
+  asta.aimTarget = 0;
+  asta.kbx = 0;
+  asta.kby = 0;
+  asta.kbt = 0;
+  ladros.x = 150;
+  ladros.y = 78;
+  ladros.vx = 0;
+  ladros.vy = 0;
+  ladros.kbx = 0;
+  ladros.kby = 0;
+  ladros.kbt = 0;
+  ladros.dim = 1;
+  shots = [];
+  sparks = [];
+  victoryT = 0;
 }
 
 function fireStraight() {
@@ -728,6 +763,7 @@ function frame(ts) {
   const raw = Math.max(0, (ts - lastTs) / 1000);
   lastTs = ts;
   const dt = Math.min(0.05, raw);
+  if (status === "finale") victoryT += dt;
   update(dt);
   draw();
   requestAnimationFrame(frame);
@@ -1040,12 +1076,41 @@ function drawAsta() {
   inkAsta(-6, -10, -58, -62, edge, fill, 3);
   inkAsta(-58, -62, -70, -8, edge, fill, 2.5);
   inkAsta(-70, -8, -8, 8, edge, fill, 2.5);
-  inkAsta(4, -18, blade.sx, blade.sy, edge, fill, swingT > 0 ? 6 : 4);
-  if (swingT > 0) strokeAsta(16, -20, blade.sx, blade.sy, "#fff1c4", 2.2);
+  if (status === "finale") {
+    const gleam = 0.45 + 0.55 * Math.abs(Math.sin(victoryT * 3));
+    inkAsta(14, -8, 8, -28, edge, fill, 4);
+    inkAsta(8, -28, 2, -176, edge, fill, 6);
+    strokeAsta(6, -48, 2, -176, "rgba(255,241,196," + gleam + ")", 2.6);
+    inkAsta(-18, -6, -8, -92, edge, fill, 3.5);
+  } else {
+    inkAsta(4, -18, blade.sx, blade.sy, edge, fill, swingT > 0 ? 6 : 4);
+    if (swingT > 0) strokeAsta(16, -20, blade.sx, blade.sy, "#fff1c4", 2.2);
+  }
   strokeAsta(2, -66, 12, -66, edge, 2.4);
 }
 
+function drawLadrosFallen() {
+  const edge = "#3a3228";
+  const fill = "#16120e";
+  const x = ladros.x;
+  const y = ladros.y;
+  ink(x, y, 1, -34, 8, 28, 18, edge, fill, 6);
+  ink(x, y, 1, -34, 8, -16, 46, edge, fill, 5);
+  ink(x, y, 1, 28, 18, 10, 48, edge, fill, 5);
+  ink(x, y, 1, -16, 46, 18, 46, edge, fill, 5);
+  ink(x, y, 1, -6, -18, 10, -22, edge, fill, 3.5);
+  ink(x, y, 1, 10, -22, 8, 4, edge, fill, 3.5);
+  ink(x, y, 1, 8, 4, -8, 2, edge, fill, 3.5);
+  ink(x, y, 1, -8, 2, -6, -18, edge, fill, 3.5);
+  ink(x, y, 1, -20, 16, -48, 34, edge, fill, 4);
+  ink(x, y, 1, 14, 18, 42, 36, edge, fill, 4);
+}
+
 function drawLadros() {
+  if (status === "finale") {
+    drawLadrosFallen();
+    return;
+  }
   const dim = ladros.dim > 0;
   const edge = dim ? "#3a3228" : "#c46a10";
   const fill = dim ? "#16120e" : "#ffe6b0";
