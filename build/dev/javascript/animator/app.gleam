@@ -108,7 +108,7 @@ pub type Model {
     menu_epoch: Int,
     // Drawing is the animator. Game is the fight you play as Asta.
     mode: Mode,
-    // "play", "won", "lost", or "beat". Hearts left, and hits Ladros has taken.
+    // "play", "won", "lost", "beat", or "finale". Hearts left, and hits Ladros has taken.
     game_status: String,
     hearts: Int,
     hits: Int,
@@ -591,7 +591,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     // The fight reports the new round, hearts, and hits once it restarts.
     GameContinue ->
       case model.game_status {
-        "won" | "beat" -> {
+        "won" | "beat" | "finale" -> {
           let round = case model.hard {
             True -> model.round + 1
             False -> 1
@@ -1075,8 +1075,27 @@ fn view_game_overlay(model: Model) -> Element(Msg) {
         overlay_button("game-continue", "Continue", GameContinue),
         overlay_button("game-reset", "Reset", GameReset),
       ])
+    Game, "finale" -> view_finale()
     _, _ -> element.none()
   }
+}
+
+fn view_finale() -> Element(Msg) {
+  html.div([attr.class("game-overlay finale")], [
+    html.div([attr.class("finale-banner")], [
+      html.h2([attr.class("game-card-title")], [html.text("Victory")]),
+      html.p([attr.class("game-card-detail")], [
+        html.text("Asta cleared level 10."),
+      ]),
+    ]),
+    html.div([attr.class("finale-actions")], [
+      overlay_button(
+        "game-continue finale-continue",
+        "Would you like to continue?",
+        GameContinue,
+      ),
+    ]),
+  ])
 }
 
 fn game_card(

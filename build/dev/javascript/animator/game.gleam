@@ -2,8 +2,8 @@
 //// each frame is a canvas stroke, not a round trip through the editor.
 
 /// `on_report` is called when the fight changes, with "play", "won", "lost",
-/// or "beat", Asta's remaining hearts, how many hits Ladros has taken, and
-/// the round (1 while Difficulty is off).
+/// "beat", or "finale", Asta's remaining hearts, how many hits Ladros has taken,
+/// and the round (1 while Difficulty is off).
 @external(javascript, "./game_ffi.mjs", "start")
 pub fn start(on_report: fn(String, Int, Int, Int) -> Nil) -> Nil
 

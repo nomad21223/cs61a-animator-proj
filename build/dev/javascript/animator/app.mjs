@@ -1340,7 +1340,7 @@ export function update(model, msg) {
         ),
         $effect.from((_) => { return $game.continue_round(); }),
       ];
-    } else if ($ === "beat") {
+    } else if ($ === "beat" || $ === "finale") {
       let _block;
       let $1 = model.hard;
       if ($1) {
@@ -2107,6 +2107,44 @@ function game_card(kind, title, detail, actions) {
   );
 }
 
+function view_finale() {
+  return $html.div(
+    listPrepend($attr.class$("game-overlay finale"), $List$Empty$const),
+    listPrepend(
+      $html.div(
+        listPrepend($attr.class$("finale-banner"), $List$Empty$const),
+        listPrepend(
+          $html.h2(
+            listPrepend($attr.class$("game-card-title"), $List$Empty$const),
+            listPrepend($html.text("Victory"), $List$Empty$const),
+          ),
+          listPrepend(
+            $html.p(
+              listPrepend($attr.class$("game-card-detail"), $List$Empty$const),
+              listPrepend($html.text("Asta cleared level 10."), $List$Empty$const),
+            ),
+            $List$Empty$const,
+          ),
+        ),
+      ),
+      listPrepend(
+        $html.div(
+          listPrepend($attr.class$("finale-actions"), $List$Empty$const),
+          listPrepend(
+            overlay_button(
+              "game-continue finale-continue",
+              "Would you like to continue?",
+              Msg$GameContinue$const,
+            ),
+            $List$Empty$const,
+          ),
+        ),
+        $List$Empty$const,
+      ),
+    ),
+  );
+}
+
 function view_game_overlay(model) {
   let $ = model.mode;
   let $1 = model.game_status;
@@ -2150,6 +2188,8 @@ function view_game_overlay(model) {
           ),
         ),
       );
+    } else if ($1 === "finale") {
+      return view_finale();
     } else {
       return $element.none();
     }
