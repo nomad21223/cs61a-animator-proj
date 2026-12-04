@@ -8,18 +8,22 @@
 // Asta turns smoothly toward the attack direction. Held movement keys aim him
 // (S and D is down-right). A click aims at the cursor and swings. Facing left
 // mirrors him; facing right does not. The sword is not part of his hurtbox.
-// The swing is a wide circle, and the blade hits Ladros where it crosses his body.
+// The swing is a wide circle. The blade is the shorter length from before, with
+// its tip on that circle, and it hits Ladros where it crosses his body.
 //
 // Difficulty off is this fight unchanged. Difficulty on stacks a faster round
 // after each win, through round 10, but only once Continue is pressed. The
 // next round does not start by itself. Try Again replays the round you lost.
 // Reset is what returns the round to 1 and clears the stacked speeds. Round
 // 10 is 1.5× round 9 for Ladros's movement and attack rate, and 1.1× round 9
-// for knockback (a 10% step instead of the usual 5%). Later rounds stay there.
+// for knockback (a 10% step instead of the usual 5%). Later rounds stay there,
+// except round 15: Asta moves at triple speed, and Ladros attacks three times
+// as fast and fires 50% more shots.
 // From round 5 he teleports every 3 seconds, and every 1.5 seconds from round 10 on.
 // Round 15 drops that to 0.25 seconds. Every other round stays on the slower pace.
 // Teleport does not stun him. He stands still only while the curved barrage fires.
-// Clearing round 10 holds a victory pose and waits for the continue button.
+// Only round 10 holds the victory pose. From round 11 on, winning shows the
+// Beat card and losing shows the Defeated card.
 
 let canvas = null;
 let ctx = null;
@@ -43,7 +47,8 @@ const SCALE = 1.25;
 const SPEED = 600;
 const LADROS_SPEED = 510;
 const SWORD_REACH = 156;
-const SWORD_REST = 96;
+const SWORD_LEN = 108;
+const SWORD_REST_LEN = 72;
 const SWORD_ARC0 = -1.15;
 const SWORD_ARC = 2.7;
 // Edge half-width of the swinging blade, matching inkAsta's stroke of width 6.
@@ -127,8 +132,8 @@ let viewHalfX = VIEW_HALF_Y;
 // round 10. On that round Ladros's movement and attack rate are 1.5× round 9,
 // not the usual +30% / +10%, and knockback is 1.1× round 9 instead of another
 // +5%. Player speed and projectile speed still take the usual step, then
-// freeze. Past round 10 nothing grows. Difficulty off keeps every multiplier
-// at 1, including knockback.
+// freeze. Past round 10 nothing grows, except round 15. Difficulty off keeps
+// every multiplier at 1, including knockback.
 function pace() {
   if (!hard) return { ladros: 1, player: 1, attack: 1, shot: 1, teleEvery: 0, knock: 1 };
   const r = Math.min(Math.max(round, 1), ROUND_CAP);
@@ -142,15 +147,22 @@ function pace() {
     knock = Math.pow(1.05, ROUND_CAP - 2) * 1.1;
   }
   let teleEvery = 0;
-  // Round is clamped above for damage and speed. The 0.25s hop is only round 15,
-  // so this check uses the real round. Later rounds go back to the 1.5s pace.
+  // Round is clamped above for damage and speed. Round 15 is the exception,
+  // so these checks use the real round. Round 16 returns to the round-10 pace.
   if (round === TELE_FAST_ROUND) teleEvery = TELE_FAST;
   else if (r >= ROUND_CAP) teleEvery = TELE_EVERY_CAP;
   else if (r >= TELE_FROM_ROUND) teleEvery = TELE_EVERY;
+  let player = Math.pow(1.15, stacks);
   const shots = shotCountsFor(r, true);
+  if (round === TELE_FAST_ROUND) {
+    player *= 3;
+    attack *= 3;
+    shots.straight = Math.round(shots.straight * 1.5);
+    shots.barrage = Math.round(shots.barrage * 1.5);
+  }
   return {
     ladros,
-    player: Math.pow(1.15, stacks),
+    player,
     attack,
     shot: Math.pow(1.3, stacks),
     teleEvery,
@@ -450,7 +462,7 @@ function hurtLadros() {
   shove(ladros, dx, dy);
   sparks.push({ x: ladros.x, y: ladros.y, life: 0.18, kind: "hit" });
   if (hits >= HITS_TO_WIN) {
-    if (hard && round >= ROUND_CAP) {
+    if (hard && round === ROUND_CAP) {
       status = "finale";
       strikeVictoryPose();
     } else if (hard) {
@@ -854,23 +866,39 @@ function localToWorld(lx, ly) {
 }
 
 function swordLocal(remaining = swingT, swinging = remaining > 0) {
-  const u = swinging ? 1 - remaining / SWING : 0;
-  const ang = swinging ? SWORD_ARC0 + u * SWORD_ARC : -0.25;
-  const len = swinging ? SWORD_REACH : SWORD_REST;
+  if (!swinging) {
+    const ang = -0.25;
+    return {
+      sx: 12 + Math.cos(ang) * SWORD_REST_LEN,
+      sy: -8 + Math.sin(ang) * SWORD_REST_LEN * 0.62,
+      hx: 4,
+      hy: -18,
+    };
+  }
+  const u = 1 - remaining / SWING;
+  const ang = SWORD_ARC0 + u * SWORD_ARC;
+  const c = Math.cos(ang);
+  const s = Math.sin(ang);
+  const tipX = 12 + c * SWORD_REACH;
+  const tipY = -8 + s * SWORD_REACH;
   return {
-    sx: 12 + Math.cos(ang) * len,
-    sy: -8 + Math.sin(ang) * len,
+    sx: tipX,
+    sy: tipY,
+    hx: tipX - c * SWORD_LEN,
+    hy: tipY - s * SWORD_LEN,
   };
 }
 
 function swordEnds(remaining = swingT, swinging = remaining > 0) {
   const local = swordLocal(remaining, swinging);
-  const hilt = localToWorld(4, -18);
+  const hilt = localToWorld(local.hx, local.hy);
   const tip = localToWorld(local.sx, local.sy);
   return {
     dir: aimFacing(),
     sx: local.sx,
     sy: local.sy,
+    hx: local.hx,
+    hy: local.hy,
     x1: hilt[0],
     y1: hilt[1],
     x2: tip[0],
@@ -1152,8 +1180,8 @@ function drawAsta() {
     strokeAsta(6, -48, 2, -176, "rgba(255,241,196," + gleam + ")", 2.6);
     inkAsta(-18, -6, -8, -92, edge, fill, 3.5);
   } else {
-    inkAsta(4, -18, blade.sx, blade.sy, edge, fill, swingT > 0 ? 6 : 4);
-    if (swingT > 0) strokeAsta(16, -20, blade.sx, blade.sy, "#fff1c4", 2.2);
+    inkAsta(blade.hx, blade.hy, blade.sx, blade.sy, edge, fill, swingT > 0 ? 6 : 4);
+    if (swingT > 0) strokeAsta(blade.hx, blade.hy, blade.sx, blade.sy, "#fff1c4", 2.2);
   }
   strokeAsta(2, -66, 12, -66, edge, 2.4);
 }
