@@ -15,7 +15,8 @@
 // Reset is what returns the round to 1 and clears the stacked speeds. Round
 // 10 is 1.5× round 9 for Ladros's movement and attack rate, and 1.1× round 9
 // for knockback (a 10% step instead of the usual 5%). Later rounds stay there.
-// From round 5 he teleports every 0.25 seconds, including round 10.
+// From round 5 he teleports every 3 seconds, and every 1.5 seconds from round 10 on.
+// Round 15 drops that to 0.25 seconds. Every other round stays on the slower pace.
 // Teleport does not stun him. He stands still only while the curved barrage fires.
 // Clearing round 10 holds a victory pose and waits for the continue button.
 
@@ -54,8 +55,10 @@ const ROUND_CAP = 10;
 const KNOCK_DIST = 160;
 const KNOCK_TIME = 0.22;
 const TELE_FROM_ROUND = 5;
-const TELE_EVERY = 0.25;
-const TELE_EVERY_CAP = 0.25;
+const TELE_EVERY = 3;
+const TELE_EVERY_CAP = 1.5;
+const TELE_FAST_ROUND = 15;
+const TELE_FAST = 0.25;
 const VOLLEY = 16;
 const STRAIGHT_PER_ROUND = 1;
 const BARRAGE_PER_ROUND = 6;
@@ -133,7 +136,10 @@ function pace() {
     knock = Math.pow(1.05, ROUND_CAP - 2) * 1.1;
   }
   let teleEvery = 0;
-  if (r >= ROUND_CAP) teleEvery = TELE_EVERY_CAP;
+  // Round is clamped above for damage and speed. The 0.25s hop is only round 15,
+  // so this check uses the real round. Later rounds go back to the 1.5s pace.
+  if (round === TELE_FAST_ROUND) teleEvery = TELE_FAST;
+  else if (r >= ROUND_CAP) teleEvery = TELE_EVERY_CAP;
   else if (r >= TELE_FROM_ROUND) teleEvery = TELE_EVERY;
   const shots = shotCountsFor(r, true);
   return {
