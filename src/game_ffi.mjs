@@ -15,7 +15,7 @@
 // Reset is what returns the round to 1 and clears the stacked speeds. Round
 // 10 is 1.5× round 9 for Ladros's movement and attack rate, and 1.1× round 9
 // for knockback (a 10% step instead of the usual 5%). Later rounds stay there.
-// From round 5 he teleports every 3 seconds, and every 1.5 seconds on round 10.
+// From round 5 he teleports every 0.25 seconds, including round 10.
 // Teleport does not stun him. He stands still only while the curved barrage fires.
 
 let canvas = null;
@@ -53,8 +53,8 @@ const ROUND_CAP = 10;
 const KNOCK_DIST = 160;
 const KNOCK_TIME = 0.22;
 const TELE_FROM_ROUND = 5;
-const TELE_EVERY = 3;
-const TELE_EVERY_CAP = 1.5;
+const TELE_EVERY = 0.25;
+const TELE_EVERY_CAP = 0.25;
 const VOLLEY = 16;
 const STRAIGHT_PER_ROUND = 1;
 const BARRAGE_PER_ROUND = 6;
