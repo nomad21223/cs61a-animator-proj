@@ -8,6 +8,7 @@
 // Asta turns smoothly toward the attack direction. Held movement keys aim him
 // (S and D is down-right). A click aims at the cursor and swings. Facing left
 // mirrors him; facing right does not. The sword is not part of his hurtbox.
+// The swing is a wide circle, and the blade hits Ladros where it crosses his body.
 //
 // Difficulty off is this fight unchanged. Difficulty on stacks a faster round
 // after each win, through round 10, but only once Continue is pressed. The
@@ -41,7 +42,12 @@ const PLAY_INSET = 110;
 const SCALE = 1.25;
 const SPEED = 600;
 const LADROS_SPEED = 510;
-const BLADE = 72;
+const SWORD_REACH = 156;
+const SWORD_REST = 96;
+const SWORD_ARC0 = -1.15;
+const SWORD_ARC = 2.7;
+// Edge half-width of the swinging blade, matching inkAsta's stroke of width 6.
+const SWORD_EDGE_HALF = ((6 + 2.4) * 2.15) / 2;
 const SEPARATE = 46;
 const SWING = 0.26;
 const SWING_CD = 0.34;
@@ -710,6 +716,7 @@ function update(dt) {
   syncView();
   time += dt;
   swingCd = Math.max(0, swingCd - dt);
+  const swingFrom = swingT;
   if (swingT > 0) swingT = Math.max(0, swingT - dt);
   asta.iframes = Math.max(0, asta.iframes - dt);
   ladros.dim = Math.max(0, ladros.dim - dt);
@@ -745,12 +752,9 @@ function update(dt) {
     asta.y = clamp(ladros.y + (gapY / gap) * SEPARATE, Y_MIN, Y_MAX);
   }
 
-  if (swingT > 0 && !swingLanded && ladros.dim <= 0) {
-    const blade = swordEnds();
-    if (distToSegment(ladros.x, ladros.y, blade.x1, blade.y1, blade.x2, blade.y2) < BLADE) {
-      swingLanded = true;
-      hurtLadros();
-    }
+  if (swingFrom > 0 && !swingLanded && ladros.dim <= 0 && swordHitsLadros(swingFrom, swingT)) {
+    swingLanded = true;
+    hurtLadros();
   }
 
   updateShots(dt);
@@ -849,18 +853,18 @@ function localToWorld(lx, ly) {
   return [asta.x + (x * c - y * s) * SCALE, asta.y + (x * s + y * c) * SCALE];
 }
 
-function swordLocal() {
-  const u = swingT > 0 ? 1 - swingT / SWING : 0;
-  const ang = swingT > 0 ? -1.15 + u * 2.7 : -0.25;
-  const len = swingT > 0 ? 108 : 72;
+function swordLocal(remaining = swingT, swinging = remaining > 0) {
+  const u = swinging ? 1 - remaining / SWING : 0;
+  const ang = swinging ? SWORD_ARC0 + u * SWORD_ARC : -0.25;
+  const len = swinging ? SWORD_REACH : SWORD_REST;
   return {
     sx: 12 + Math.cos(ang) * len,
-    sy: -8 + Math.sin(ang) * len * 0.62,
+    sy: -8 + Math.sin(ang) * len,
   };
 }
 
-function swordEnds() {
-  const local = swordLocal();
+function swordEnds(remaining = swingT, swinging = remaining > 0) {
+  const local = swordLocal(remaining, swinging);
   const hilt = localToWorld(4, -18);
   const tip = localToWorld(local.sx, local.sy);
   return {
@@ -872,6 +876,65 @@ function swordEnds() {
     x2: tip[0],
     y2: tip[1],
   };
+}
+
+// Same strokes drawLadros paints. A hit is the blade crossing one of these,
+// not a bubble around his center, so the tip connects with his cloak and head.
+const LADROS_INK = [
+  [1, -36, -48, 36, -48, 6],
+  [1, -36, -48, -28, 18, 6],
+  [1, 36, -48, 28, 18, 6],
+  [1, -28, 18, 28, 18, 6],
+  [1, -12, -86, 12, -86, 3.5],
+  [1, 12, -86, 10, -52, 3.5],
+  [1, 10, -52, -12, -54, 3.5],
+  [1, -12, -54, -12, -86, 3.5],
+  [1, 0, -52, 0, -48, 3],
+  [0, 16, -20, 48, -36, 4],
+  [0, -14, -16, -46, 6, 4],
+  [1, -16, 18, -22, 70, 5],
+  [1, 14, 18, 20, 72, 5],
+];
+
+function ladrosWorld() {
+  const dir = asta.x >= ladros.x ? 1 : -1;
+  return LADROS_INK.map(([facing, x1, y1, x2, y2, width]) => {
+    const d = facing === 0 ? dir : 1;
+    return {
+      x1: ladros.x + d * x1 * SCALE,
+      y1: ladros.y + y1 * SCALE,
+      x2: ladros.x + d * x2 * SCALE,
+      y2: ladros.y + y2 * SCALE,
+      half: ((width + 2.4) * 2.15) / 2,
+    };
+  });
+}
+
+function bladeMeetsLadros(blade) {
+  for (const part of ladrosWorld()) {
+    const hit = segmentHit(
+      blade.x1,
+      blade.y1,
+      blade.x2,
+      blade.y2,
+      part.x1,
+      part.y1,
+      part.x2,
+      part.y2,
+      part.half + SWORD_EDGE_HALF,
+    );
+    if (hit) return true;
+  }
+  return false;
+}
+
+function swordHitsLadros(fromT, toT) {
+  const steps = 6;
+  for (let i = 0; i <= steps; i++) {
+    const t = fromT + ((toT - fromT) * i) / steps;
+    if (bladeMeetsLadros(swordEnds(t, true))) return true;
+  }
+  return false;
 }
 
 function distToSegment(px, py, x1, y1, x2, y2) {
