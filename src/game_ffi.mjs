@@ -20,8 +20,12 @@
 // except round 15: Asta moves at triple speed, and Ladros attacks three times
 // as fast and fires 50% more shots.
 // From round 5 he teleports every 3 seconds, and every 1.5 seconds from round 10 on.
-// Round 15 drops that to 0.25 seconds. Every other round stays on the slower pace.
+// Round 15 does not blink the whole fight. He teleports every 0.25 seconds for 7
+// seconds, attacks for 2.5 seconds, teleports once, attacks for another 2.5
+// seconds, then teleports every 0.25 seconds for 7 seconds again. After that
+// second burst he teleports every 2.5 seconds for 15 seconds, and the cycle repeats.
 // Teleport does not stun him. He stands still only while the curved barrage fires.
+// On rounds 1-14 that plant is short. Round 15 keeps the longer one.
 // Only round 10 holds the victory pose. From round 11 on, winning shows the
 // Beat card and losing shows the Defeated card.
 
@@ -70,6 +74,10 @@ const TELE_EVERY = 3;
 const TELE_EVERY_CAP = 1.5;
 const TELE_FAST_ROUND = 15;
 const TELE_FAST = 0.25;
+const TELE_BURST_FOR = 7;
+const TELE_GAP_FOR = 2.5;
+const TELE_REGULAR_EVERY = 2.5;
+const TELE_REGULAR_FOR = 15;
 const VOLLEY = 16;
 const STRAIGHT_PER_ROUND = 1;
 const BARRAGE_PER_ROUND = 6;
@@ -78,6 +86,9 @@ const CURVE_SPEED = 260;
 // Same reach as the slower burst, so the flight and the plant both end sooner.
 const CURVE_LIFE = 3.0;
 const BARRAGE_TIME = 3.5;
+// Rounds 1-14 plant, fire the curves, and get moving again. The old 3.5s hold
+// left him standing in the orange ring after the burst was already out.
+const BARRAGE_STILL = 1.2;
 const CURVE_CUT = 22;
 const BEAM_TAIL = 120;
 const AIM_K = 10;
@@ -126,6 +137,10 @@ let victoryT = 0;
 let hard = false;
 let round = 1;
 let teleCd = TELE_EVERY;
+let teleMode = "off";
+let teleModeT = 0;
+let teleBursts = 0;
+let teleCount = 0;
 let viewHalfX = VIEW_HALF_Y;
 
 // Wins stack by multiplying the round so far. Round 1 is 1×. The last stack is
@@ -222,6 +237,9 @@ function boot(keepRound) {
   volleyLeft = 0;
   volleyCd = 0;
   teleCd = rates.teleEvery > 0 ? rates.teleEvery : TELE_EVERY;
+  teleCount = 0;
+  if (round15Tele()) resetTeleCycle();
+  else teleMode = "off";
   shots = [];
   sparks = [];
   time = 0;
@@ -254,8 +272,12 @@ export function reset() {
 
 export function setHard(on) {
   hard = !!on;
-  const every = pace().teleEvery;
-  teleCd = every > 0 ? every : TELE_EVERY;
+  if (round15Tele()) resetTeleCycle();
+  else {
+    teleMode = "off";
+    const every = pace().teleEvery;
+    teleCd = every > 0 ? every : TELE_EVERY;
+  }
   if (!hard && (status === "beat" || status === "finale")) {
     status = "won";
     emit();
@@ -406,7 +428,7 @@ function clampX(v) {
 
 function beginBarrage() {
   pattern = "barrage";
-  patternT = BARRAGE_TIME;
+  patternT = hard && round === TELE_FAST_ROUND ? BARRAGE_TIME : BARRAGE_STILL;
   volleyLeft = shotCounts().barrage;
   volleyCd = 0;
   strafe = Math.random() < 0.5 ? -1 : 1;
@@ -702,9 +724,74 @@ function teleportLadros() {
     if (ladros.dim <= 0 && attackCd <= 0 && chase.dist > 120 && chase.dist < shotRange()) fireStraight();
   }
   sparks.push({ x, y, life: 0.45, kind: "tele" });
+  teleCount += 1;
+}
+
+function round15Tele() {
+  return hard && round === TELE_FAST_ROUND;
+}
+
+function attackGap() {
+  return round15Tele() && (teleMode === "gapA" || teleMode === "gapB");
+}
+
+function startTelePhase(phase) {
+  teleMode = phase;
+  if (phase === "burst") {
+    teleModeT = TELE_BURST_FOR;
+    teleCd = 0;
+  } else if (phase === "gapA" || phase === "gapB") {
+    teleModeT = TELE_GAP_FOR;
+  } else {
+    teleModeT = TELE_REGULAR_FOR;
+    teleCd = TELE_REGULAR_EVERY;
+  }
+}
+
+function resetTeleCycle() {
+  teleBursts = 0;
+  startTelePhase("burst");
+}
+
+function advanceRound15Teleport(dt) {
+  if (teleMode === "off") resetTeleCycle();
+  if (teleMode === "burst" || teleMode === "regular") {
+    const every = teleMode === "burst" ? TELE_FAST : TELE_REGULAR_EVERY;
+    teleCd -= dt;
+    let hops = 0;
+    const cap = teleMode === "burst" ? 4 : 1;
+    while (teleCd <= 0 && hops < cap) {
+      teleportLadros();
+      teleCd += every;
+      hops += 1;
+    }
+  }
+  teleModeT -= dt;
+  if (teleModeT > 0) return;
+  if (teleMode === "burst") {
+    teleBursts += 1;
+    if (teleBursts >= 2) {
+      teleBursts = 0;
+      startTelePhase("regular");
+    } else {
+      if (pattern === "barrage") beginHunt();
+      startTelePhase("gapA");
+    }
+  } else if (teleMode === "gapA") {
+    teleportLadros();
+    startTelePhase("gapB");
+  } else if (teleMode === "gapB") {
+    startTelePhase("burst");
+  } else {
+    startTelePhase("burst");
+  }
 }
 
 function maybeTeleport(dt) {
+  if (round15Tele()) {
+    advanceRound15Teleport(dt);
+    return;
+  }
   const every = pace().teleEvery;
   if (every <= 0) return;
   teleCd -= dt;
@@ -736,8 +823,10 @@ function update(dt) {
   attackCd = Math.max(0, attackCd - dt);
   patternT -= dt;
   if (patternT <= 0) {
-    if (pattern === "hunt") beginBarrage();
-    else beginHunt();
+    if (pattern === "hunt") {
+      if (attackGap()) patternT = TELE_GAP_FOR;
+      else beginBarrage();
+    } else beginHunt();
   }
 
   let ix = (keys.has("d") ? 1 : 0) - (keys.has("a") ? 1 : 0);
@@ -1347,7 +1436,11 @@ export function tickForTest(dt, opts = {}) {
     ladros.kby = 0;
     ladros.kbt = 0;
   }
-  if (opts.round != null) round = opts.round;
+  if (opts.round != null) {
+    round = opts.round;
+    if (round15Tele()) resetTeleCycle();
+    else teleMode = "off";
+  }
   if (opts.pattern) {
     pattern = opts.pattern;
     patternT = opts.pattern === "barrage" ? 3 : 4;
@@ -1393,9 +1486,13 @@ export function tickForTest(dt, opts = {}) {
     lvy: ladros.vy,
     swing: swingT,
     pattern,
+    patternT,
     round,
     hard,
     teleCd,
+    teleMode,
+    teleModeT,
+    teleCount,
     attackCd,
     playerMul: rates.player,
     ladrosMul: rates.ladros,
