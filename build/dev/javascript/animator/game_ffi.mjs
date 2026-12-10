@@ -20,8 +20,12 @@
 // except round 15: Asta moves at triple speed, and Ladros attacks three times
 // as fast and fires 50% more shots.
 // From round 5 he teleports every 3 seconds, and every 1.5 seconds from round 10 on.
-// Round 15 drops that to 0.25 seconds. Every other round stays on the slower pace.
+// Round 15 does not blink the whole fight. He teleports every 0.25 seconds for 7
+// seconds, attacks for 2.5 seconds, teleports once, attacks for another 2.5
+// seconds, then teleports every 0.25 seconds for 7 seconds again. After that
+// second burst he teleports every 2.5 seconds for 15 seconds, and the cycle repeats.
 // Teleport does not stun him. He stands still only while the curved barrage fires.
+// On rounds 1-14 that plant is short. Round 15 keeps the longer one.
 // Only round 10 holds the victory pose. From round 11 on, winning shows the
 // Beat card and losing shows the Defeated card.
 
@@ -47,11 +51,11 @@ const SCALE = 1.25;
 const SPEED = 600;
 const LADROS_SPEED = 510;
 const SWORD_REACH = 156;
-const SWORD_LEN = 108;
 const SWORD_REST_LEN = 72;
 const SWORD_ARC0 = -1.15;
 const SWORD_ARC = 2.7;
-// Edge half-width of the swinging blade, matching inkAsta's stroke of width 6.
+// Edge half-width of the swinging blade. The pixel sword is about this thick,
+// and the tip of the centerline is what has to reach Ladros.
 const SWORD_EDGE_HALF = ((6 + 2.4) * 2.15) / 2;
 const SEPARATE = 46;
 const SWING = 0.26;
@@ -70,6 +74,10 @@ const TELE_EVERY = 3;
 const TELE_EVERY_CAP = 1.5;
 const TELE_FAST_ROUND = 15;
 const TELE_FAST = 0.25;
+const TELE_BURST_FOR = 7;
+const TELE_GAP_FOR = 2.5;
+const TELE_REGULAR_EVERY = 2.5;
+const TELE_REGULAR_FOR = 15;
 const VOLLEY = 16;
 const STRAIGHT_PER_ROUND = 1;
 const BARRAGE_PER_ROUND = 6;
@@ -78,6 +86,9 @@ const CURVE_SPEED = 260;
 // Same reach as the slower burst, so the flight and the plant both end sooner.
 const CURVE_LIFE = 3.0;
 const BARRAGE_TIME = 3.5;
+// Rounds 1-14 plant, fire the curves, and get moving again. The old 3.5s hold
+// left him standing in the orange ring after the burst was already out.
+const BARRAGE_STILL = 1.2;
 const CURVE_CUT = 22;
 const BEAM_TAIL = 120;
 const AIM_K = 10;
@@ -86,24 +97,47 @@ const STRAIGHT_WIDTH = 22;
 const STRAIGHT_EDGE = 12;
 const STRAIGHT_BEAM_HALF = (STRAIGHT_WIDTH + STRAIGHT_EDGE) / 2;
 const CURVE_BEAM_HALF = (7 + 8) / 2;
-// Asta's visible ink in local space, before SCALE and facing. The sword stroke
-// (hilt to tip, and the swing flash) is left out so a beam on the blade alone misses.
-const BODY_INK = [
-  [-8, -78, 10, -78, 3],
-  [10, -78, 8, -54, 3],
-  [8, -54, -10, -56, 3],
-  [-10, -56, -8, -78, 3],
-  [8, -72, 28, -108, 3.5],
-  [2, -66, 12, -66, 2.4, true],
-  [0, -52, 0, 8, 5],
-  [0, 8, -12, 36, 3.5],
-  [-12, 36, -16, 72, 3.5],
-  [0, 8, 12, 40, 3.5],
-  [12, 40, 16, 74, 3.5],
-  [-6, -10, -58, -62, 3],
-  [-58, -62, -70, -8, 2.5],
-  [-70, -8, -8, 8, 2.5],
+// Pixel Asta, facing right, in the same chunky outlined cells as the Froakie
+// evolution sprites. Ash hair with a cowlick, black headband, gold bull mark,
+// green eyes, white tunic under a dark jacket, shorts, and boots. The sword is
+// not in this grid: it is drawn from the hilt to the tip, and it is not part
+// of the hurtbox, so a beam on the blade alone misses.
+const CELL = 9;
+const OX = 8;
+const OY = 6;
+const ASTA_ROWS = [
+  "......kHk.......",
+  "...kHHHHHHHk....",
+  "..kHHHHHHHHHk...",
+  ".kHHHHHHHHHHHk..",
+  ".kBBBBgggBBBBk..",
+  ".kssRRssseessk..",
+  "..ksssrrssssk...",
+  "...ksssssssk....",
+  "kjjjjwwwwwjjjjk.",
+  ".kjjjwwwwwjjjk..",
+  "..kjjwwwwwjjk...",
+  "...kbbbbbbbk....",
+  "..knnnnnnnnnk...",
+  "..knnnnnnnnnk...",
+  "..knnnk.knnnk...",
+  "..kkkkk.kkktk...",
 ];
+const ASTA_COLOR = {
+  k: "#1a1a1e",
+  H: "#bab6ac",
+  B: "#101014",
+  g: "#f0c440",
+  e: "#3dce70",
+  R: "#e02020",
+  s: "#f0b084",
+  r: "#782820",
+  w: "#f6f2e8",
+  j: "#181c2c",
+  n: "#1c284e",
+  b: "#5c3a20",
+  t: "#ece8dc",
+};
 
 let asta;
 let ladros;
@@ -126,6 +160,10 @@ let victoryT = 0;
 let hard = false;
 let round = 1;
 let teleCd = TELE_EVERY;
+let teleMode = "off";
+let teleModeT = 0;
+let teleBursts = 0;
+let teleCount = 0;
 let viewHalfX = VIEW_HALF_Y;
 
 // Wins stack by multiplying the round so far. Round 1 is 1×. The last stack is
@@ -222,6 +260,9 @@ function boot(keepRound) {
   volleyLeft = 0;
   volleyCd = 0;
   teleCd = rates.teleEvery > 0 ? rates.teleEvery : TELE_EVERY;
+  teleCount = 0;
+  if (round15Tele()) resetTeleCycle();
+  else teleMode = "off";
   shots = [];
   sparks = [];
   time = 0;
@@ -254,8 +295,12 @@ export function reset() {
 
 export function setHard(on) {
   hard = !!on;
-  const every = pace().teleEvery;
-  teleCd = every > 0 ? every : TELE_EVERY;
+  if (round15Tele()) resetTeleCycle();
+  else {
+    teleMode = "off";
+    const every = pace().teleEvery;
+    teleCd = every > 0 ? every : TELE_EVERY;
+  }
   if (!hard && (status === "beat" || status === "finale")) {
     status = "won";
     emit();
@@ -406,7 +451,7 @@ function clampX(v) {
 
 function beginBarrage() {
   pattern = "barrage";
-  patternT = BARRAGE_TIME;
+  patternT = hard && round === TELE_FAST_ROUND ? BARRAGE_TIME : BARRAGE_STILL;
   volleyLeft = shotCounts().barrage;
   volleyCd = 0;
   strafe = Math.random() < 0.5 ? -1 : 1;
@@ -702,9 +747,74 @@ function teleportLadros() {
     if (ladros.dim <= 0 && attackCd <= 0 && chase.dist > 120 && chase.dist < shotRange()) fireStraight();
   }
   sparks.push({ x, y, life: 0.45, kind: "tele" });
+  teleCount += 1;
+}
+
+function round15Tele() {
+  return hard && round === TELE_FAST_ROUND;
+}
+
+function attackGap() {
+  return round15Tele() && (teleMode === "gapA" || teleMode === "gapB");
+}
+
+function startTelePhase(phase) {
+  teleMode = phase;
+  if (phase === "burst") {
+    teleModeT = TELE_BURST_FOR;
+    teleCd = 0;
+  } else if (phase === "gapA" || phase === "gapB") {
+    teleModeT = TELE_GAP_FOR;
+  } else {
+    teleModeT = TELE_REGULAR_FOR;
+    teleCd = TELE_REGULAR_EVERY;
+  }
+}
+
+function resetTeleCycle() {
+  teleBursts = 0;
+  startTelePhase("burst");
+}
+
+function advanceRound15Teleport(dt) {
+  if (teleMode === "off") resetTeleCycle();
+  if (teleMode === "burst" || teleMode === "regular") {
+    const every = teleMode === "burst" ? TELE_FAST : TELE_REGULAR_EVERY;
+    teleCd -= dt;
+    let hops = 0;
+    const cap = teleMode === "burst" ? 4 : 1;
+    while (teleCd <= 0 && hops < cap) {
+      teleportLadros();
+      teleCd += every;
+      hops += 1;
+    }
+  }
+  teleModeT -= dt;
+  if (teleModeT > 0) return;
+  if (teleMode === "burst") {
+    teleBursts += 1;
+    if (teleBursts >= 2) {
+      teleBursts = 0;
+      startTelePhase("regular");
+    } else {
+      if (pattern === "barrage") beginHunt();
+      startTelePhase("gapA");
+    }
+  } else if (teleMode === "gapA") {
+    teleportLadros();
+    startTelePhase("gapB");
+  } else if (teleMode === "gapB") {
+    startTelePhase("burst");
+  } else {
+    startTelePhase("burst");
+  }
 }
 
 function maybeTeleport(dt) {
+  if (round15Tele()) {
+    advanceRound15Teleport(dt);
+    return;
+  }
   const every = pace().teleEvery;
   if (every <= 0) return;
   teleCd -= dt;
@@ -736,8 +846,10 @@ function update(dt) {
   attackCd = Math.max(0, attackCd - dt);
   patternT -= dt;
   if (patternT <= 0) {
-    if (pattern === "hunt") beginBarrage();
-    else beginHunt();
+    if (pattern === "hunt") {
+      if (attackGap()) patternT = TELE_GAP_FOR;
+      else beginBarrage();
+    } else beginHunt();
   }
 
   let ix = (keys.has("d") ? 1 : 0) - (keys.has("a") ? 1 : 0);
@@ -866,26 +978,14 @@ function localToWorld(lx, ly) {
 }
 
 function swordLocal(remaining = swingT, swinging = remaining > 0) {
-  if (!swinging) {
-    const ang = -0.25;
-    return {
-      sx: 12 + Math.cos(ang) * SWORD_REST_LEN,
-      sy: -8 + Math.sin(ang) * SWORD_REST_LEN * 0.62,
-      hx: 4,
-      hy: -18,
-    };
-  }
-  const u = 1 - remaining / SWING;
-  const ang = SWORD_ARC0 + u * SWORD_ARC;
-  const c = Math.cos(ang);
-  const s = Math.sin(ang);
-  const tipX = 12 + c * SWORD_REACH;
-  const tipY = -8 + s * SWORD_REACH;
+  const [hx, hy] = handLocal();
+  const ang = swinging ? SWORD_ARC0 + (1 - remaining / SWING) * SWORD_ARC : 0.35;
+  const len = swinging ? SWORD_REACH : SWORD_REST_LEN;
   return {
-    sx: tipX,
-    sy: tipY,
-    hx: tipX - c * SWORD_LEN,
-    hy: tipY - s * SWORD_LEN,
+    hx,
+    hy,
+    sx: hx + Math.cos(ang) * len,
+    sy: hy + Math.sin(ang) * len,
   };
 }
 
@@ -1018,27 +1118,73 @@ function segmentHit(ax, ay, bx, by, cx, cy, dx, dy, reach) {
   return { x: px, y: py };
 }
 
-function inkHalf(width, raw) {
-  const line = raw ? width * 2.15 : (width + 2.4) * 2.15;
-  return line / 2;
-}
-
 function beamHalf(kind) {
   return kind === "homing" ? CURVE_BEAM_HALF : STRAIGHT_BEAM_HALF;
 }
 
+function cellOf(col, row) {
+  return [(col - OX) * CELL, (row - OY) * CELL];
+}
+
+function handLocal() {
+  const [x, y] = cellOf(12, 9);
+  return [x + CELL / 2, y + CELL / 2];
+}
+
+function hiltLocal() {
+  return handLocal();
+}
+
+// Occupied body cells, plus the horn, the small wing, and the arm reaching the
+// hilt. Sword squares are omitted on purpose.
+function bodySquares() {
+  const squares = [];
+  for (let r = 0; r < ASTA_ROWS.length; r++) {
+    const row = ASTA_ROWS[r];
+    for (let c = 0; c < row.length; c++) {
+      if (row[c] === ".") continue;
+      squares.push(cellOf(c, r));
+    }
+  }
+  const [hx, hy] = cellOf(8, 0);
+  for (const [c, r] of [
+    [0, -1],
+    [1, -2],
+    [1, -3],
+    [2, -4],
+  ]) {
+    squares.push([hx + c * CELL, hy + r * CELL]);
+  }
+  const [wx, wy] = cellOf(1, 9);
+  for (const [c, r] of [
+    [0, 0],
+    [-1, -1],
+    [-2, -2],
+    [-3, -2],
+    [-2, -1],
+    [-3, -3],
+  ]) {
+    squares.push([wx + c * CELL, wy + r * CELL]);
+  }
+  const [sx, sy] = handLocal();
+  const [ex, ey] = hiltLocal();
+  const dx = ex - sx;
+  const dy = ey - sy;
+  const len = Math.hypot(dx, dy) || 1;
+  const n = Math.max(1, Math.round(len / (CELL * 0.8)));
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    squares.push([sx + dx * t - CELL / 2, sy + dy * t - CELL / 2]);
+  }
+  return squares;
+}
+
 function bodyWorld() {
-  return BODY_INK.map((part) => {
-    const [x1, y1, x2, y2, w, raw] = part;
-    const a = localToWorld(x1, y1);
-    const b = localToWorld(x2, y2);
-    return {
-      x1: a[0],
-      y1: a[1],
-      x2: b[0],
-      y2: b[1],
-      half: inkHalf(w, raw),
-    };
+  const half = (CELL * SCALE) / 2;
+  return bodySquares().map(([x, y]) => {
+    const a = localToWorld(x, y + CELL / 2);
+    const b = localToWorld(x + CELL, y + CELL / 2);
+    return { x1: a[0], y1: a[1], x2: b[0], y2: b[1], half };
   });
 }
 
@@ -1131,59 +1277,121 @@ function swordCutsCurve(s) {
   return null;
 }
 
-function inkAsta(x1, y1, x2, y2, edge, fill, width) {
-  const a = localToWorld(x1, y1);
-  const b = localToWorld(x2, y2);
-  ctx.beginPath();
-  ctx.moveTo(a[0], a[1]);
-  ctx.lineTo(b[0], b[1]);
-  ctx.strokeStyle = edge;
-  ctx.lineWidth = (width + 2.4) * 2.15;
-  ctx.stroke();
-  ctx.strokeStyle = fill;
-  ctx.lineWidth = width * 2.15;
-  ctx.stroke();
+function tone(hex, flash) {
+  if (!flash) return hex;
+  const n = parseInt(hex.slice(1), 16);
+  const mix = (c) => Math.round(c + (255 - c) * 0.72);
+  const r = mix((n >> 16) & 255);
+  const g = mix((n >> 8) & 255);
+  const b = mix(n & 255);
+  return "#" + [r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("");
 }
 
-function strokeAsta(x1, y1, x2, y2, color, width) {
-  const a = localToWorld(x1, y1);
-  const b = localToWorld(x2, y2);
+function stamp(lx, ly, color) {
+  const p0 = localToWorld(lx, ly);
+  const p1 = localToWorld(lx + CELL, ly);
+  const p2 = localToWorld(lx + CELL, ly + CELL);
+  const p3 = localToWorld(lx, ly + CELL);
   ctx.beginPath();
-  ctx.moveTo(a[0], a[1]);
-  ctx.lineTo(b[0], b[1]);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width * 2.15;
-  ctx.stroke();
+  ctx.moveTo(p0[0], p0[1]);
+  ctx.lineTo(p1[0], p1[1]);
+  ctx.lineTo(p2[0], p2[1]);
+  ctx.lineTo(p3[0], p3[1]);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function paintSquares(spots, color) {
+  for (const [x, y] of spots) stamp(x, y, color);
+}
+
+function drawSword(hx, hy, sx, sy, flash) {
+  const dx = sx - hx;
+  const dy = sy - hy;
+  const len = Math.hypot(dx, dy) || 1;
+  const px = -dy / len;
+  const py = dx / len;
+  const edge = tone("#141418", flash);
+  const flat = tone("#4a4a56", flash);
+  const gold = tone("#e6c15a", flash);
+  const grip = tone("#6b3e22", flash);
+  const n = Math.max(2, Math.round(len / (CELL * 0.55)));
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const width = Math.max(2, 4 - Math.round(t * 2));
+    const x = hx + dx * t;
+    const y = hy + dy * t;
+    for (let k = 0; k < width; k++) {
+      const off = (k - (width - 1) / 2) * CELL;
+      const rim = width > 1 && (k === 0 || k === width - 1);
+      stamp(x + px * off - CELL / 2, y + py * off - CELL / 2, rim ? edge : flat);
+    }
+  }
+  for (let k = -1; k <= 1; k++) {
+    stamp(hx + px * k * CELL - CELL / 2, hy + py * k * CELL - CELL / 2, gold);
+  }
+  stamp(hx - (dx / len) * CELL - CELL / 2, hy - (dy / len) * CELL - CELL / 2, grip);
+  stamp(hx - (dx / len) * 2 * CELL - CELL / 2, hy - (dy / len) * 2 * CELL - CELL / 2, gold);
 }
 
 function drawAsta() {
-  const edge = asta.iframes > 0 && Math.sin(time * 40) > 0 ? "#fff1c4" : "#ff2d2d";
-  const fill = "#12080c";
-  const blade = swordEnds();
-  inkAsta(-8, -78, 10, -78, edge, fill, 3);
-  inkAsta(10, -78, 8, -54, edge, fill, 3);
-  inkAsta(8, -54, -10, -56, edge, fill, 3);
-  inkAsta(-10, -56, -8, -78, edge, fill, 3);
-  inkAsta(8, -72, 28, -108, edge, fill, 3.5);
-  inkAsta(0, -52, 0, 8, edge, fill, 5);
-  inkAsta(0, 8, -12, 36, edge, fill, 3.5);
-  inkAsta(-12, 36, -16, 72, edge, fill, 3.5);
-  inkAsta(0, 8, 12, 40, edge, fill, 3.5);
-  inkAsta(12, 40, 16, 74, edge, fill, 3.5);
-  inkAsta(-6, -10, -58, -62, edge, fill, 3);
-  inkAsta(-58, -62, -70, -8, edge, fill, 2.5);
-  inkAsta(-70, -8, -8, 8, edge, fill, 2.5);
-  if (status === "finale") {
-    const gleam = 0.45 + 0.55 * Math.abs(Math.sin(victoryT * 3));
-    inkAsta(14, -8, 8, -28, edge, fill, 4);
-    inkAsta(8, -28, 2, -176, edge, fill, 6);
-    strokeAsta(6, -48, 2, -176, "rgba(255,241,196," + gleam + ")", 2.6);
-    inkAsta(-18, -6, -8, -92, edge, fill, 3.5);
-  } else {
-    inkAsta(blade.hx, blade.hy, blade.sx, blade.sy, edge, fill, swingT > 0 ? 6 : 4);
-    if (swingT > 0) strokeAsta(blade.hx, blade.hy, blade.sx, blade.sy, "#fff1c4", 2.2);
+  const flash = asta.iframes > 0 && Math.sin(time * 40) > 0;
+  const [wx, wy] = cellOf(1, 9);
+  paintSquares(
+    [
+      [0, 0],
+      [-1, -1],
+      [-2, -2],
+      [-3, -2],
+      [-2, -1],
+      [-3, -3],
+    ].map(([c, r]) => [wx + c * CELL, wy + r * CELL]),
+    tone("#1a1a22", flash),
+  );
+  for (let r = 0; r < ASTA_ROWS.length; r++) {
+    const row = ASTA_ROWS[r];
+    for (let c = 0; c < row.length; c++) {
+      const ch = row[c];
+      if (ch === ".") continue;
+      const [x, y] = cellOf(c, r);
+      stamp(x, y, tone(ASTA_COLOR[ch], flash));
+    }
   }
-  strokeAsta(2, -66, 12, -66, edge, 2.4);
+  const [hx, hy] = cellOf(8, 0);
+  paintSquares(
+    [
+      [0, -1],
+      [1, -1],
+      [1, -2],
+      [2, -2],
+      [2, -3],
+      [3, -3],
+      [3, -4],
+    ].map(([c, r]) => [hx + c * CELL, hy + r * CELL]),
+    tone("#1a1a22", flash),
+  );
+  const [ax, ay] = handLocal();
+  stamp(ax - CELL / 2, ay - CELL / 2, tone("#f0b084", flash));
+  if (status === "finale") {
+    drawSword(ax, ay, ax + 10, ay - 170, flash);
+    const [fx, fy] = cellOf(1, 13);
+    paintSquares(
+      [
+        [0, 0],
+        [-2, -2],
+        [-4, -5],
+        [-6, -8],
+        [-5, -4],
+        [-3, -1],
+        [-7, -6],
+      ].map(([c, r]) => [fx + c * CELL, fy + r * CELL]),
+      tone("#1a1a22", flash),
+    );
+  } else {
+    const blade = swordEnds();
+    drawSword(blade.hx, blade.hy, blade.sx, blade.sy, flash);
+  }
 }
 
 function drawLadrosFallen() {
@@ -1347,7 +1555,11 @@ export function tickForTest(dt, opts = {}) {
     ladros.kby = 0;
     ladros.kbt = 0;
   }
-  if (opts.round != null) round = opts.round;
+  if (opts.round != null) {
+    round = opts.round;
+    if (round15Tele()) resetTeleCycle();
+    else teleMode = "off";
+  }
   if (opts.pattern) {
     pattern = opts.pattern;
     patternT = opts.pattern === "barrage" ? 3 : 4;
@@ -1393,9 +1605,13 @@ export function tickForTest(dt, opts = {}) {
     lvy: ladros.vy,
     swing: swingT,
     pattern,
+    patternT,
     round,
     hard,
     teleCd,
+    teleMode,
+    teleModeT,
+    teleCount,
     attackCd,
     playerMul: rates.player,
     ladrosMul: rates.ladros,
