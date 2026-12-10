@@ -1,4 +1,7 @@
 //// Asta's first transformation, the aerial fight with Ladros, drawn in perspective.
+//// Asta is a pixel sprite in the same outlined cells as the Froakie evolution:
+//// ash hair and a cowlick, a black headband with a gold bull mark, one red eye and
+//// one green eye, a white tunic under a dark jacket, and the demon-slayer sword.
 ////
 //// The canvas is flat. cam projects a world point (x, y, z) onto it: a larger
 //// z is farther away, so that figure is smaller and sits higher on the ground
@@ -114,26 +117,10 @@ fn hero(horn: Int, wing: Int, t0: Int, t1: Int) -> List(Path) {
   let y = 22
   let z = 6
   list.flatten([
-    red(x, y, z, -64, -86, -36, -76, t0, t1, 4),
-    red(x, y, z, -36, -76, -32, -50, t0, t1, 4),
-    red(x, y, z, -32, -50, -66, -56, t0, t1, 4),
-    red(x, y, z, -66, -56, -64, -86, t0, t1, 4),
-    red(x, y, z, -48, -68, -38, -66, t0, t1, 3),
-    red(x, y, z, -46, -82, 0 - 72 - horn / 4, 0 - 118 - horn / 3, t0, t1, 5),
-    red(x, y, z, 0 - 72 - horn / 4, 0 - 118 - horn / 3, 0 - 40 - horn / 5, 0 - 150 - horn / 2, t0, t1, 5),
-    red(x, y, z, -38, -48, 10, 6, t0, t1, 7),
-    red(x, y, z, -24, -34, 22, -6, t0, t1, 4),
-    red(x, y, z, 6, 4, 30, 38, t0, t1, 5),
-    red(x, y, z, 30, 38, 16, 82, t0, t1, 5),
-    red(x, y, z, 10, 14, -6, 50, t0, t1, 5),
-    red(x, y, z, -6, 50, -22, 88, t0, t1, 5),
-    red(x, y, z, -20, -26, -60, 8, t0, t1, 5),
-    red(x, y, z, -60, 8, -90, 38, t0, t1, 4),
-    red(x, y, z, -90, 38, -102, 28, t0, t1, 3),
-    red(x, y, z, -90, 38, -104, 46, t0, t1, 3),
-    red(x, y, z, 2, -6, 40, 16, t0, t1, 6),
-    red(x, y, z, 40, 16, 62, 28, t0, t1, 5),
-    blade(x, y, z, 1, 62, 22, 200, 86, t0, t1),
+    sprite(x, y, z, 1, t0, t1),
+    horn_of(x, y, z, 1, horn, t0, t1),
+    hold(x, y, z, 1, 62, 22, t0, t1),
+    pixel_blade(x, y, z, 1, 62, 22, 200, 86, t0, t1),
     sweep(x, y, z, wing, t0, t1),
   ])
 }
@@ -142,13 +129,12 @@ fn sweep(x: Int, y: Int, z: Int, wing: Int, t0: Int, t1: Int) -> List(Path) {
   let span = 96 + wing / 3
   let tip = 0 - 150 - wing / 4
   list.flatten([
-    red(x, y, z, -12, -18, 0 - span / 2, tip / 2, t0, t1, 5),
-    red(x, y, z, 0 - span / 2, tip / 2, 0 - span, tip, t0, t1, 5),
-    red(x, y, z, 0 - span, tip, 0 - span + 18, -20, t0, t1, 4),
-    red(x, y, z, 0 - span + 18, -20, -6, 14, t0, t1, 4),
+    shade(x, y, z, 0 - 48, 20, 0 - span / 2, tip / 2, t0, t1, 5),
+    shade(x, y, z, 0 - span / 2, tip / 2, 0 - span, tip, t0, t1, 5),
+    shade(x, y, z, 0 - span, tip, 0 - span + 18, 8, t0, t1, 4),
+    shade(x, y, z, 0 - span + 18, 8, 0 - 40, 28, t0, t1, 4),
   ])
 }
-
 fn beat(
   ax: Int,
   ay: Int,
@@ -446,6 +432,131 @@ fn thick(z: Int, w: Int) -> Int {
   }
 }
 
+fn sprite(x: Int, y: Int, z: Int, dir: Int, t0: Int, t1: Int) -> List(Path) {
+  list.flatten([
+    run(x, y, z, dir, 6, 0, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 7, 0, 1, \"#bab6ac\", t0, t1),
+    run(x, y, z, dir, 8, 0, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 3, 1, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 4, 1, 7, \"#bab6ac\", t0, t1),
+    run(x, y, z, dir, 11, 1, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 2, 2, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 3, 2, 9, \"#bab6ac\", t0, t1),
+    run(x, y, z, dir, 12, 2, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 1, 3, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 2, 3, 11, \"#bab6ac\", t0, t1),
+    run(x, y, z, dir, 13, 3, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 1, 4, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 2, 4, 4, \"#101014\", t0, t1),
+    run(x, y, z, dir, 6, 4, 3, \"#f0c440\", t0, t1),
+    run(x, y, z, dir, 9, 4, 4, \"#101014\", t0, t1),
+    run(x, y, z, dir, 13, 4, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 1, 5, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 2, 5, 2, \"#f0b084\", t0, t1),
+    run(x, y, z, dir, 4, 5, 2, \"#e02020\", t0, t1),
+    run(x, y, z, dir, 6, 5, 3, \"#f0b084\", t0, t1),
+    run(x, y, z, dir, 9, 5, 2, \"#3dce70\", t0, t1),
+    run(x, y, z, dir, 11, 5, 2, \"#f0b084\", t0, t1),
+    run(x, y, z, dir, 13, 5, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 2, 6, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 3, 6, 3, \"#f0b084\", t0, t1),
+    run(x, y, z, dir, 6, 6, 2, \"#782820\", t0, t1),
+    run(x, y, z, dir, 8, 6, 4, \"#f0b084\", t0, t1),
+    run(x, y, z, dir, 12, 6, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 3, 7, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 4, 7, 7, \"#f0b084\", t0, t1),
+    run(x, y, z, dir, 11, 7, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 0, 8, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 1, 8, 4, \"#181c2c\", t0, t1),
+    run(x, y, z, dir, 5, 8, 5, \"#f6f2e8\", t0, t1),
+    run(x, y, z, dir, 10, 8, 4, \"#181c2c\", t0, t1),
+    run(x, y, z, dir, 14, 8, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 1, 9, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 2, 9, 3, \"#181c2c\", t0, t1),
+    run(x, y, z, dir, 5, 9, 5, \"#f6f2e8\", t0, t1),
+    run(x, y, z, dir, 10, 9, 3, \"#181c2c\", t0, t1),
+    run(x, y, z, dir, 13, 9, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 2, 10, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 3, 10, 2, \"#181c2c\", t0, t1),
+    run(x, y, z, dir, 5, 10, 5, \"#f6f2e8\", t0, t1),
+    run(x, y, z, dir, 10, 10, 2, \"#181c2c\", t0, t1),
+    run(x, y, z, dir, 12, 10, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 3, 11, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 4, 11, 7, \"#5c3a20\", t0, t1),
+    run(x, y, z, dir, 11, 11, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 2, 12, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 3, 12, 9, \"#1c284e\", t0, t1),
+    run(x, y, z, dir, 12, 12, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 2, 13, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 3, 13, 9, \"#1c284e\", t0, t1),
+    run(x, y, z, dir, 12, 13, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 2, 14, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 3, 14, 3, \"#1c284e\", t0, t1),
+    run(x, y, z, dir, 6, 14, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 8, 14, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 9, 14, 3, \"#1c284e\", t0, t1),
+    run(x, y, z, dir, 12, 14, 1, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 2, 15, 5, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 8, 15, 3, \"#1a1a1e\", t0, t1),
+    run(x, y, z, dir, 11, 15, 1, \"#ece8dc\", t0, t1),
+    run(x, y, z, dir, 12, 15, 1, \"#1a1a1e\", t0, t1),
+  ])
+}
+
+fn run(
+  x: Int,
+  y: Int,
+  z: Int,
+  dir: Int,
+  col: Int,
+  row: Int,
+  n: Int,
+  color: String,
+  t0: Int,
+  t1: Int,
+) -> List(Path) {
+  let s = 8
+  let lx = dir * { col - 8 } * s
+  let ly = { row - 6 } * s
+  let span = case n <= 1 {
+    True -> dir
+    False -> dir * { n - 1 } * s
+  }
+  let a = cam(x, y, z, lx, ly)
+  let b = cam(x, y, z, lx + span, ly)
+  [Path(ColorLine(a, b, color), t0, t1, 0 - thick(z, s))]
+}
+
+fn shade(
+  x: Int,
+  y: Int,
+  z: Int,
+  dx1: Int,
+  dy1: Int,
+  dx2: Int,
+  dy2: Int,
+  t0: Int,
+  t1: Int,
+  w: Int,
+) -> List(Path) {
+  ink(cam(x, y, z, dx1, dy1), cam(x, y, z, dx2, dy2), \"#0e0e12\", \"#1c1c24\", t0, t1, thick(z, w + 4), thick(z, w))
+}
+
+fn metal(
+  x: Int,
+  y: Int,
+  z: Int,
+  dx1: Int,
+  dy1: Int,
+  dx2: Int,
+  dy2: Int,
+  t0: Int,
+  t1: Int,
+  w: Int,
+) -> List(Path) {
+  ink(cam(x, y, z, dx1, dy1), cam(x, y, z, dx2, dy2), \"#141418\", \"#3c3c46\", t0, t1, thick(z, w + 5), thick(z, w))
+}
+
 fn asta(
   x: Int,
   y: Int,
@@ -458,25 +569,12 @@ fn asta(
   t1: Int,
 ) -> List(Path) {
   list.flatten([
-    red(x, y, z, 0 - dir * 10, -78, dir * 10, -78, t0, t1, 4),
-    red(x, y, z, dir * 10, -78, dir * 8, -52, t0, t1, 4),
-    red(x, y, z, dir * 8, -52, 0 - dir * 10, -54, t0, t1, 4),
-    red(x, y, z, 0 - dir * 10, -54, 0 - dir * 10, -78, t0, t1, 4),
+    sprite(x, y, z, dir, t0, t1),
     horn_of(x, y, z, dir, horn, t0, t1),
-    eye_of(x, y, z, dir, horn, t0, t1),
-    red(x, y, z, 0, -52, 0, 6, t0, t1, 7),
-    red(x, y, z, 0 - dir * 14, -36, dir * 16, -22, t0, t1, 4),
-    red(x, y, z, 0 - dir * 8, -16, 0 - dir * 22, 34, t0, t1, 4),
-    red(x, y, z, dir * 4, -12, dir * 14, 40, t0, t1, 4),
-    red(x, y, z, 0, 6, 0 - dir * 16, 36, t0, t1, 5),
-    red(x, y, z, 0 - dir * 16, 36, 0 - dir * 22, 74, t0, t1, 5),
-    red(x, y, z, 0, 6, dir * 14, 40, t0, t1, 5),
-    red(x, y, z, dir * 14, 40, dir * 18, 72, t0, t1, 5),
     case pose == 8 {
       True -> crest(x, y, z, dir, wing, t0, t1)
       False -> wing_of(x, y, z, dir, wing, t0, t1)
     },
-    red(x, y, z, 0, -34, 0 - dir * 30, -4, t0, t1, 6),
     sword_of(x, y, z, dir, pose, t0, t1),
   ])
 }
@@ -484,20 +582,9 @@ fn asta(
 fn horn_of(x: Int, y: Int, z: Int, dir: Int, horn: Int, t0: Int, t1: Int) -> List(Path) {
   case horn > 0 {
     True -> list.flatten([
-      red(x, y, z, dir * 8, -70, dir * { 22 + horn / 2 }, -96 - horn / 2, t0, t1, 5),
-      red(x, y, z, dir * { 22 + horn / 2 }, -96 - horn / 2, dir * { 10 + horn / 3 }, -118 - horn, t0, t1, 5),
+      shade(x, y, z, dir * 8, 0 - 52, dir * { 18 + horn / 3 }, 0 - 72 - horn / 2, t0, t1, 5),
+      shade(x, y, z, dir * { 18 + horn / 3 }, 0 - 72 - horn / 2, dir * { 6 + horn / 5 }, 0 - 100 - horn, t0, t1, 4),
     ])
-    False -> []
-  }
-}
-
-fn eye_of(x: Int, y: Int, z: Int, dir: Int, horn: Int, t0: Int, t1: Int) -> List(Path) {
-  case horn > 8 {
-    True -> {
-      let a = cam(x, y, z, dir * 2, -62)
-      let b = cam(x, y, z, dir * 12, -62)
-      [Path(ColorLine(a, b, \"#ff2d2d\"), t0, t1, 0 - thick(z, 4))]
-    }
     False -> []
   }
 }
@@ -505,53 +592,85 @@ fn eye_of(x: Int, y: Int, z: Int, dir: Int, horn: Int, t0: Int, t1: Int) -> List
 fn wing_of(x: Int, y: Int, z: Int, dir: Int, wing: Int, t0: Int, t1: Int) -> List(Path) {
   case wing > 0 {
     True -> {
-      let span = 62 + wing / 4
-      let tip = 0 - 58 - wing / 6
+      let span = 70 + wing / 4
+      let tip = 0 - 64 - wing / 6
       list.flatten([
-        red(x, y, z, 0 - dir * 6, -12, 0 - dir * span, tip, t0, t1, 4),
-        red(x, y, z, 0 - dir * span, tip, 0 - dir * { span - 6 }, 22, t0, t1, 3),
-        red(x, y, z, 0 - dir * { span - 6 }, 22, 0 - dir * 8, 6, t0, t1, 3),
+        shade(x, y, z, 0 - dir * 48, 16, 0 - dir * span, tip, t0, t1, 5),
+        shade(x, y, z, 0 - dir * span, tip, 0 - dir * { span - 12 }, 28, t0, t1, 4),
+        shade(x, y, z, 0 - dir * { span - 12 }, 28, 0 - dir * 36, 24, t0, t1, 4),
       ])
     }
     False -> []
   }
 }
 
+fn hold(x: Int, y: Int, z: Int, dir: Int, hx: Int, hy: Int, t0: Int, t1: Int) -> List(Path) {
+  ink(
+    cam(x, y, z, dir * 32, 24),
+    cam(x, y, z, dir * hx, hy),
+    \"#282828\",
+    \"#f0b084\",
+    t0,
+    t1,
+    thick(z, 8),
+    thick(z, 5),
+  )
+}
+
+fn pixel_blade(
+  x: Int,
+  y: Int,
+  z: Int,
+  dir: Int,
+  hx: Int,
+  hy: Int,
+  tx: Int,
+  ty: Int,
+  t0: Int,
+  t1: Int,
+) -> List(Path) {
+  list.flatten([
+    metal(x, y, z, dir * hx, hy, dir * tx, ty, t0, t1, 14),
+    ink(cam(x, y, z, dir * hx, hy - 22), cam(x, y, z, dir * hx, hy + 22), \"#8a6418\", \"#e6c15a\", t0, t1, thick(z, 8), thick(z, 5)),
+    ink(cam(x, y, z, dir * { hx - 18 }, hy), cam(x, y, z, dir * hx, hy), \"#3a2414\", \"#6b3e22\", t0, t1, thick(z, 7), thick(z, 4)),
+    ink(cam(x, y, z, dir * { hx - 24 }, hy - 6), cam(x, y, z, dir * { hx - 24 }, hy + 6), \"#8a6418\", \"#e6c15a\", t0, t1, thick(z, 6), thick(z, 4)),
+  ])
+}
+
 fn sword_of(x: Int, y: Int, z: Int, dir: Int, pose: Int, t0: Int, t1: Int) -> List(Path) {
   case pose == 8 {
     True -> list.flatten([
-      red(x, y, z, 0, -20, dir * 36, 8, t0, t1, 6),
-      blade(x, y, z, dir, 36, 6, 150, 52, t0, t1),
+      hold(x, y, z, dir, 36, 8, t0, t1),
+      pixel_blade(x, y, z, dir, 36, 6, 150, 52, t0, t1),
     ])
     False -> case pose == 6 {
-    True -> list.flatten([
-      red(x, y, z, 0, -28, dir * 72, -8, t0, t1, 5),
-      wedge(x, y, z, dir, 72, -8, 128, -20, t0, t1),
-    ])
-    False -> case pose == 2 {
       True -> list.flatten([
-        red(x, y, z, 0, -30, dir * 34, 18, t0, t1, 5),
-        wedge(x, y, z, dir, 34, 18, 76, 46, t0, t1),
+        hold(x, y, z, dir, 72, 0 - 8, t0, t1),
+        pixel_blade(x, y, z, dir, 72, 0 - 8, 128, 0 - 20, t0, t1),
       ])
-      False -> case pose == 3 {
+      False -> case pose == 2 {
         True -> list.flatten([
-          red(x, y, z, 0, -30, dir * 50, -4, t0, t1, 5),
-          red(x, y, z, dir * 6, -36, dir * 26, -12, t0, t1, 4),
-          wedge(x, y, z, dir, 26, -12, 58, -30, t0, t1),
+          hold(x, y, z, dir, 34, 18, t0, t1),
+          pixel_blade(x, y, z, dir, 34, 18, 76, 46, t0, t1),
         ])
-        False -> case pose == 4 {
+        False -> case pose == 3 {
           True -> list.flatten([
-            red(x, y, z, 0, -30, dir * 20, -52, t0, t1, 5),
-            wedge(x, y, z, dir, 20, -52, 36, -82, t0, t1),
+            hold(x, y, z, dir, 50, 0 - 4, t0, t1),
+            pixel_blade(x, y, z, dir, 26, 0 - 12, 58, 0 - 30, t0, t1),
           ])
-          False -> list.flatten([
-            red(x, y, z, 0, -30, dir * 44, -16, t0, t1, 5),
-            wedge(x, y, z, dir, 44, -16, 84, -38, t0, t1),
-          ])
+          False -> case pose == 4 {
+            True -> list.flatten([
+              hold(x, y, z, dir, 20, 0 - 52, t0, t1),
+              pixel_blade(x, y, z, dir, 20, 0 - 52, 36, 0 - 82, t0, t1),
+            ])
+            False -> list.flatten([
+              hold(x, y, z, dir, 44, 0 - 16, t0, t1),
+              pixel_blade(x, y, z, dir, 44, 0 - 16, 84, 0 - 38, t0, t1),
+            ])
+          }
         }
       }
     }
-  }
   }
 }
 
@@ -561,54 +680,14 @@ fn crest(x: Int, y: Int, z: Int, dir: Int, wing: Int, t0: Int, t1: Int) -> List(
       let span = 78 + wing / 4
       let tip = 0 - 100 - wing / 5
       list.flatten([
-        red(x, y, z, 0 - dir * 8, -16, 0 - dir * { span / 2 }, tip / 2, t0, t1, 4),
-        red(x, y, z, 0 - dir * { span / 2 }, tip / 2, 0 - dir * span, tip, t0, t1, 4),
-        red(x, y, z, 0 - dir * span, tip, 0 - dir * { span - 10 }, -8, t0, t1, 3),
-        red(x, y, z, 0 - dir * { span - 10 }, -8, 0 - dir * 6, 10, t0, t1, 3),
+        shade(x, y, z, 0 - dir * 48, 20, 0 - dir * { span / 2 }, tip / 2, t0, t1, 4),
+        shade(x, y, z, 0 - dir * { span / 2 }, tip / 2, 0 - dir * span, tip, t0, t1, 4),
+        shade(x, y, z, 0 - dir * span, tip, 0 - dir * { span - 10 }, 12, t0, t1, 3),
+        shade(x, y, z, 0 - dir * { span - 10 }, 12, 0 - dir * 40, 28, t0, t1, 3),
       ])
     }
     False -> []
   }
-}
-
-fn blade(
-  x: Int,
-  y: Int,
-  z: Int,
-  dir: Int,
-  hx: Int,
-  hy: Int,
-  tx: Int,
-  ty: Int,
-  t0: Int,
-  t1: Int,
-) -> List(Path) {
-  list.flatten([
-    red(x, y, z, dir * hx, hy - 16, dir * hx, hy + 18, t0, t1, 6),
-    red(x, y, z, dir * hx, hy - 12, dir * tx, ty - 10, t0, t1, 8),
-    red(x, y, z, dir * hx, hy + 14, dir * tx, ty + 22, t0, t1, 8),
-    red(x, y, z, dir * tx, ty - 10, dir * tx, ty + 22, t0, t1, 6),
-  ])
-}
-
-fn wedge(
-  x: Int,
-  y: Int,
-  z: Int,
-  dir: Int,
-  hx: Int,
-  hy: Int,
-  tx: Int,
-  ty: Int,
-  t0: Int,
-  t1: Int,
-) -> List(Path) {
-  list.flatten([
-    red(x, y, z, dir * hx, hy - 8, dir * hx, hy + 8, t0, t1, 4),
-    red(x, y, z, dir * hx, hy - 6, dir * tx, ty - 5, t0, t1, 5),
-    red(x, y, z, dir * hx, hy + 6, dir * tx, ty + 12, t0, t1, 5),
-    red(x, y, z, dir * tx, ty - 5, dir * tx, ty + 12, t0, t1, 3),
-  ])
 }
 
 fn red(
