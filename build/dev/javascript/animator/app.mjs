@@ -1340,7 +1340,39 @@ export function update(model, msg) {
         ),
         $effect.from((_) => { return $game.continue_round(); }),
       ];
-    } else if ($ === "beat" || $ === "finale") {
+    } else if ($ === "beat") {
+      let _block;
+      let $1 = model.hard;
+      if ($1) {
+        _block = model.round + 1;
+      } else {
+        _block = 1;
+      }
+      let round = _block;
+      return [
+        new Model(
+          model.source,
+          model.code_open,
+          model.error,
+          model.shape_slider,
+          model.speed,
+          model.duration,
+          model.duration_custom,
+          model.scrub,
+          model.scrubbing,
+          model.paused,
+          model.library,
+          model.menu_epoch,
+          model.mode,
+          "play",
+          3,
+          0,
+          model.hard,
+          round,
+        ),
+        $effect.from((_) => { return $game.continue_round(); }),
+      ];
+    } else if ($ === "finale") {
       let _block;
       let $1 = model.hard;
       if ($1) {
@@ -2073,6 +2105,47 @@ function overlay_button(class_name, label, msg) {
   );
 }
 
+function view_finale() {
+  return $html.div(
+    listPrepend($attr.class$("game-overlay finale"), $List$Empty$const),
+    listPrepend(
+      $html.div(
+        listPrepend($attr.class$("finale-banner"), $List$Empty$const),
+        listPrepend(
+          $html.h2(
+            listPrepend($attr.class$("game-card-title"), $List$Empty$const),
+            listPrepend($html.text("Victory"), $List$Empty$const),
+          ),
+          listPrepend(
+            $html.p(
+              listPrepend($attr.class$("game-card-detail"), $List$Empty$const),
+              listPrepend(
+                $html.text("Asta cleared level 10."),
+                $List$Empty$const,
+              ),
+            ),
+            $List$Empty$const,
+          ),
+        ),
+      ),
+      listPrepend(
+        $html.div(
+          listPrepend($attr.class$("finale-actions"), $List$Empty$const),
+          listPrepend(
+            overlay_button(
+              "game-continue finale-continue",
+              "Would you like to continue?",
+              Msg$GameContinue$const,
+            ),
+            $List$Empty$const,
+          ),
+        ),
+        $List$Empty$const,
+      ),
+    ),
+  );
+}
+
 function game_card(kind, title, detail, actions) {
   return $html.div(
     listPrepend($attr.class$("game-overlay"), $List$Empty$const),
@@ -2103,44 +2176,6 @@ function game_card(kind, title, detail, actions) {
         ),
       ),
       $List$Empty$const,
-    ),
-  );
-}
-
-function view_finale() {
-  return $html.div(
-    listPrepend($attr.class$("game-overlay finale"), $List$Empty$const),
-    listPrepend(
-      $html.div(
-        listPrepend($attr.class$("finale-banner"), $List$Empty$const),
-        listPrepend(
-          $html.h2(
-            listPrepend($attr.class$("game-card-title"), $List$Empty$const),
-            listPrepend($html.text("Victory"), $List$Empty$const),
-          ),
-          listPrepend(
-            $html.p(
-              listPrepend($attr.class$("game-card-detail"), $List$Empty$const),
-              listPrepend($html.text("Asta cleared level 10."), $List$Empty$const),
-            ),
-            $List$Empty$const,
-          ),
-        ),
-      ),
-      listPrepend(
-        $html.div(
-          listPrepend($attr.class$("finale-actions"), $List$Empty$const),
-          listPrepend(
-            overlay_button(
-              "game-continue finale-continue",
-              "Would you like to continue?",
-              Msg$GameContinue$const,
-            ),
-            $List$Empty$const,
-          ),
-        ),
-        $List$Empty$const,
-      ),
     ),
   );
 }
@@ -2392,15 +2427,15 @@ export function main() {
       "let_assert",
       FILEPATH,
       "app",
-      1134,
+      1153,
       "main",
       "Pattern match failed, no pattern matched the value.",
       {
         value: $,
-        start: 33673,
-        end: 33722,
-        pattern_start: 33684,
-        pattern_end: 33689
+        start: 34241,
+        end: 34290,
+        pattern_start: 34252,
+        pattern_end: 34257
       }
     )
   }
